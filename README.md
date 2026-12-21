@@ -2,6 +2,8 @@
 
 Flutter widget adapter for Arcane UI, including platform services, native navigation, restoration and Ascii painting.
 
+[Guide](https://timezone-llc.github.io/arcane_ui_flutter/) · [API reference](https://pub.dev/documentation/arcane_ui_flutter/latest/) · [pub.dev](https://pub.dev/packages/arcane_ui_flutter)
+
 Wrap a shared widget in `ArcaneApp(child: screen)` and pass it to Flutter’s `runApp`. Provide `restorationScopeId` to opt into restoration. Register platform widgets with `nativeSlots()`. Configure camera and photo purpose strings on iOS before using capture.
 
 The generated iOS runner checks the rear camera through a Flutter method channel before showing the picker. Custom hosts can pass an asynchronous `cameraAvailable` callback to `nativeServices`. Return false when the device lacks a camera. Capture then returns `ServiceStatus.unavailable`. A dismissed picker returns `ServiceStatus.cancelled`. The adapter requests the image without full metadata.
@@ -30,4 +32,4 @@ dart analyze
 flutter test
 ```
 
-[Package on pub.dev](https://pub.dev/packages/arcane_ui_flutter) · [Arcane UI repositories](https://github.com/TimeZone-LLC/arcane_ui#development)
+[Arcane UI repositories](https://github.com/TimeZone-LLC/arcane_ui#development)

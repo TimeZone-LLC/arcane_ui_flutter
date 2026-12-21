@@ -1,6 +1,7 @@
 name: arcane_ui_flutter
 description: Flutter widget adapter for Arcane UI, including platform services, native navigation, restoration and Ascii painting.
 repository: https://github.com/TimeZone-LLC/arcane_ui_flutter
+documentation: https://timezone-llc.github.io/arcane_ui_flutter/
 version: 0.1.0-beta.1
 environment:
   sdk: ^3.13.0

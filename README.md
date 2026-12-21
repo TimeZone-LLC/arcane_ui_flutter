@@ -19,3 +19,15 @@ Native file operations use the private `arcane-files` subdirectory of applicatio
 The native sharing service uses share_plus 13.3.1 or a compatible 13.x version with built-in Kotlin support. The plugin requires at least iOS 13 and macOS 10.15. Keep the higher deployment targets in the generated app. The adapter supplies an origin for tablet popovers. A dismissed sheet reports cancellation. An unavailable result means the platform could not confirm the outcome, including on platforms that hand off to email.
 
 This preview targets Dart 3.13. Use matching preview versions across the shared app and hosts. The Windows x64 preview was cross-compiled and exercised under Wine. Native Windows and physical phone verification remain open.
+
+## Development
+
+Run the package checks from this directory.
+
+```sh
+flutter pub get
+dart analyze
+flutter test
+```
+
+[Package on pub.dev](https://pub.dev/packages/arcane_ui_flutter) · [Arcane UI repositories](https://github.com/TimeZone-LLC/arcane_ui#development)

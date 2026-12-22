@@ -5,6 +5,57 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('custom control metrics carry through the dropdown rows', (
+    tester,
+  ) async {
+    const theme = a.ArcaneTheme(
+      'Editor',
+      columns: a.ArcaneTheme.grid,
+      controls: a.ControlConfig(heightSm: 28, fontSize: 13),
+      targetSize: 28,
+      colors: a.Palette(
+        0xff1b1c1f,
+        0xff27292b,
+        0xffdfe1e5,
+        0xffb0b6c0,
+        0xff3164c6,
+        0xffffffff,
+      ),
+    );
+    await tester.pumpWidget(
+      ArcaneApp(
+        child: a.Theme(
+          data: theme,
+          child: a.Center(
+            child: a.ArcaneDropdownMenu(
+              trigger: const a.Text('Editors'),
+              triggerLabel: 'Editors',
+              menuLabel: 'Tab options',
+              items: [
+                a.MenuItemAction(label: 'Close tab', onSelect: () {}),
+                a.MenuItemAction(label: 'Close others', onSelect: () {}),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final row = find.byType(f.MenuItemButton).first;
+    final style = tester.widget<f.MenuItemButton>(row).style!;
+    const focus = {f.WidgetState.focused};
+    expect(tester.getSize(row).height, 28);
+    expect(style.textStyle!.resolve(focus)!.fontSize, 13);
+    expect(style.backgroundColor!.resolve(focus), f.Color(theme.colors.accent));
+    expect(
+      style.foregroundColor!.resolve(focus),
+      f.Color(theme.colors.onAccent),
+    );
+  });
+
   testWidgets('focused Win95 radio mark uses the selected label ink', (
     tester,
   ) async {

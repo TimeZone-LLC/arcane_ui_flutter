@@ -56,6 +56,11 @@ class _NativeMenuState extends State<NativeMenu> {
       widget.fieldTrigger != null || widget.menu.triggerLabel != null;
   bool get classic =>
       widget.theme.controls?.buttonStyle == a.ButtonStyleId.win95;
+  // Themes with their own control metrics but no named button skin should
+  // use those metrics directly. Desktop density otherwise shrinks rows twice.
+  bool get plain =>
+      widget.theme.controls != null &&
+      widget.theme.controls!.buttonStyle == null;
   OverlayEntry? modal;
   Rect bounds = Rect.zero;
 
@@ -233,7 +238,11 @@ class _NativeMenuState extends State<NativeMenu> {
         : Color(theme.borderColor);
     final limit = widthLimit;
     final size = width?.clamp(0.0, limit);
-    final minWidth = root && custom ? bounds.width.clamp(0.0, limit) : 0.0;
+    final minWidth = root && custom
+        ? bounds.width.clamp(0.0, limit)
+        : plain
+        ? 208.0.clamp(0.0, limit)
+        : 0.0;
     return MenuStyle(
       elevation: theme.controls == null
           ? null
@@ -246,7 +255,12 @@ class _NativeMenuState extends State<NativeMenu> {
               a.DropdownAlignment.right => Alignment.bottomRight,
             },
       minimumSize: WidgetStatePropertyAll(Size(size ?? minWidth, 0)),
-      padding: classic ? const WidgetStatePropertyAll(EdgeInsets.zero) : null,
+      visualDensity: plain ? VisualDensity.standard : null,
+      padding: classic
+          ? const WidgetStatePropertyAll(EdgeInsets.zero)
+          : plain
+          ? const WidgetStatePropertyAll(EdgeInsets.all(5))
+          : null,
       maximumSize: WidgetStatePropertyAll(Size(size ?? limit, double.infinity)),
       shape: WidgetStatePropertyAll(
         RoundedRectangleBorder(
@@ -301,6 +315,15 @@ class _NativeMenuState extends State<NativeMenu> {
   }
 
   Widget choice(a.ArcaneMenuItem item, FocusNode? node) {
+    if (plain && item is a.MenuItemSeparator) {
+      return Divider(
+        height: 9,
+        thickness: 1,
+        indent: 6,
+        endIndent: 6,
+        color: Color(widget.theme.borderColor),
+      );
+    }
     if (item is a.MenuItemSeparator) return const Divider(height: 12);
     if (item is a.MenuItemLabel) {
       return Padding(
@@ -316,8 +339,8 @@ class _NativeMenuState extends State<NativeMenu> {
     final destructive = item is a.MenuItemAction && item.destructive;
     final palette = colors.roles;
     bool highlighted(Set<WidgetState> states) =>
-        classic &&
-        palette != null &&
+        (plain || classic && palette != null) &&
+        !states.contains(WidgetState.disabled) &&
         (states.contains(WidgetState.focused) ||
             states.contains(WidgetState.hovered));
     final foreground = WidgetStateProperty.resolveWith<Color>(
@@ -325,7 +348,9 @@ class _NativeMenuState extends State<NativeMenu> {
         states.contains(WidgetState.disabled)
             ? colors.muted
             : highlighted(states)
-            ? palette!.primaryForeground
+            ? plain
+                  ? colors.onAccent
+                  : palette!.primaryForeground
             : destructive
             ? colors.textInk(colors.fill(a.ButtonVariant.destructive))
             : palette?.popoverForeground ?? colors.ink,
@@ -333,36 +358,62 @@ class _NativeMenuState extends State<NativeMenu> {
     );
     final buttonStyle = ButtonStyle(
       animationDuration: Duration.zero,
+      visualDensity: plain ? VisualDensity.standard : null,
+      tapTargetSize: plain ? MaterialTapTargetSize.shrinkWrap : null,
       padding: classic
           ? const WidgetStatePropertyAll(EdgeInsets.fromLTRB(8, 2, 22, 2))
+          : plain
+          ? WidgetStatePropertyAll(
+              EdgeInsets.symmetric(
+                horizontal: theme.controls!.paddingX,
+                vertical: 4,
+              ),
+            )
           : null,
-      textStyle: theme.controls?.buttonStyle == null
+      textStyle: theme.controls == null
           ? null
           : WidgetStatePropertyAll(
               TextStyle(
                 fontFamily: theme.font,
-                fontSize: classic ? 16 : 14,
-                fontWeight: classic ? FontWeight.w400 : FontWeight.w500,
+                fontSize: plain
+                    ? theme.controls!.fontSize
+                    : classic
+                    ? 16
+                    : 14,
+                fontWeight: classic || plain
+                    ? FontWeight.w400
+                    : FontWeight.w500,
                 letterSpacing: 0,
               ),
             ),
-      backgroundColor: classic
+      backgroundColor: classic || plain
           ? WidgetStateProperty.resolveWith(
               (states) => highlighted(states)
-                  ? Color(palette!.primary)
+                  ? Color(plain ? colors.accent : palette!.primary)
                   : Colors.transparent,
             )
           : null,
       enableFeedback: false,
       overlayColor: noOverlay,
       splashFactory: NoSplash.splashFactory,
-      backgroundBuilder: buttonFeedback(theme, a.ButtonVariant.ghost),
+      // A menu highlights the entire focused row. Suppress the generic
+      // button feedback that would draw a second outline around the label.
+      backgroundBuilder: plain
+          ? (_, _, child) => child!
+          : buttonFeedback(theme, a.ButtonVariant.ghost),
       shape: WidgetStatePropertyAll(
         RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(theme.radius),
         ),
       ),
-      minimumSize: WidgetStatePropertyAll(Size.square(theme.targetSize)),
+      minimumSize: WidgetStatePropertyAll(
+        Size(
+          theme.targetSize,
+          plain && theme.controls!.heightSm > theme.targetSize
+              ? theme.controls!.heightSm
+              : theme.targetSize,
+        ),
+      ),
       foregroundColor: foreground,
     );
     final shortcut = switch (item) {

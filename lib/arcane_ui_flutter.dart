@@ -2731,6 +2731,7 @@ h.Widget _primitive(
       scope == null ? null : FieldTarget.of(context),
       invalid: scope?.invalid == true,
       action: a.FieldAction.of(c),
+      name: w.label ?? scope?.label?.text ?? w.name,
       semantics: (h.Widget field) => fieldSemantics(
         scope,
         field,
@@ -3090,6 +3091,9 @@ class _Input extends h.StatefulWidget {
 
   /// Button beside the editor. It is not part of the field for a reader.
   final a.FieldAction? action;
+
+  /// What a reader calls the field.
+  final String? name;
   final h.Widget Function(h.Widget field) semantics;
   const _Input(
     this.config,
@@ -3099,6 +3103,7 @@ class _Input extends h.StatefulWidget {
     this.focusNode, {
     required this.invalid,
     required this.action,
+    required this.name,
     required this.semantics,
   });
   @override
@@ -3185,7 +3190,11 @@ class _InputState extends h.State<_Input> {
     );
     final enabled = !w.disabled && !widget.disabled;
     final node = widget.focusNode ?? localFocus;
-    h.InputDecoration decoration = skin.decoration(w, widget.render);
+    h.InputDecoration decoration = skin.decoration(
+      w,
+      widget.render,
+      name: code ? null : widget.name,
+    );
     h.TextStyle type = skin.value(enabled: enabled);
     final h.TextScaler scaler = h.MediaQuery.textScalerOf(context);
     final double glyph = scaler.scale(16);
@@ -3319,7 +3328,6 @@ class _InputState extends h.State<_Input> {
                                 : 0,
                           ),
                     constraints: const h.BoxConstraints(),
-                    hintText: w.placeholder ?? w.label,
                     isCollapsed: true,
                   )
                 : decoration,

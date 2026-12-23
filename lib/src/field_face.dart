@@ -329,8 +329,9 @@ class FieldSkin {
 
   InputDecoration decoration(
     a.TextInput input,
-    Widget Function(a.Widget) render,
-  ) {
+    Widget Function(a.Widget) render, {
+    required String? name,
+  }) {
     final EdgeInsets room = padding;
     // The decorator adds 4px beside an icon.
     final double gap = studio
@@ -363,9 +364,20 @@ class FieldSkin {
             );
     }
 
+    // A bare field shows its label where the others show an example.
+    final String? words =
+        input.placeholder ?? (input.borderless ? input.label : null);
+    final bool said = words != null && words == name;
     return bareInput.copyWith(
-      hintText: input.placeholder,
+      hintText: said ? null : words,
       hintStyle: placeholder,
+      hint: said
+          ? _SilentHint(
+              words,
+              placeholder,
+              lines: input is a.TextArea ? input.rows : 1,
+            )
+          : null,
       prefixIcon: input.prefix == null
           ? null
           : Padding(
@@ -1117,3 +1129,23 @@ Widget pickerCell(a.FieldFace f, Widget mark, double height) => Container(
   ),
   child: mark,
 );
+
+/// The words of an empty field when they repeat its name, so a reader says
+/// them once.
+class _SilentHint extends StatelessWidget {
+  const _SilentHint(this.words, this.style, {required this.lines});
+  final String words;
+  final TextStyle style;
+  final int lines;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Text(
+      words,
+      // The decorator styles its own hints this way.
+      style: Theme.of(context).textTheme.bodyLarge!.merge(style),
+      maxLines: lines,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+}

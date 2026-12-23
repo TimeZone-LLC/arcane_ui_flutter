@@ -116,7 +116,11 @@ void main() {
       notify: (_) {},
     );
     const actions = [a.Button.secondary(label: 'Back')];
-    a.Widget bar = const a.ArcaneToolbar(children: actions).build(context);
+    a.Widget bar = a.StateBinding(
+      const a.ArcaneToolbar(children: actions),
+      context,
+      (change) => change(),
+    ).build();
     final List<int> fills = <int>[];
     while (bar is a.Container) {
       if (bar.color case final a.Color fill?) fills.add(fill.value);
@@ -124,7 +128,8 @@ void main() {
     }
     final a.ClassicEdges edges = a.ClassicEdges.of(roles);
     expect(fills, [edges.shade, edges.highlight, roles.card]);
-    expect((bar as a.Wrap).children.last, actions.single);
+    final a.Wrap tools = (bar as a.HeldContent).child as a.Wrap;
+    expect(tools.children.last, actions.single);
     final panel =
         const a.ButtonPanel(children: actions).build(context) as a.Container;
     expect(panel.color, isNull);

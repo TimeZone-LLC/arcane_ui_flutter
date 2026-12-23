@@ -914,8 +914,9 @@ h.Widget _primitive(
               height: horizontal ? null : w.effectiveSpacing,
             ),
           if (distribute && automatic(child)) const h.Spacer(),
-          // Only a Flex can turn. Its children keep their state then.
-          if (child is! a.Flexible && (gaps || w.runtimeType == a.Flex))
+          // A Flex can turn and a theme can close the gaps of a column. The
+          // children keep their state then.
+          if (child is! a.Flexible && (gaps || w is! a.Row))
             _Slot(
               child,
               GapBefore(
@@ -1053,13 +1054,14 @@ h.Widget _primitive(
         w.child is a.Text &&
         ActionContent.contains(context);
     final original = _insets(w.padding);
-    var padding = ButtonRun.surfacePadding(context, t, w.child, original);
+    final a.Widget? inside = a.HeldContent.inside(w.child);
+    var padding = ButtonRun.surfacePadding(context, t, inside, original);
     h.Widget? child = w.child == null ? null : render(w.child!);
     if (w is a.Padding &&
         original != null &&
         original.vertical > 0 &&
         t.colors.roles != null) {
-      final group = CheckboxInsets.paddedGroup(w.child);
+      final group = CheckboxInsets.paddedGroup(inside);
       if (group != null && group.effectiveSpacing > 0) {
         // Keep distant blank space outside the hit area on roomy surfaces.
         final edge = h.EdgeInsets.only(
@@ -1075,7 +1077,7 @@ h.Widget _primitive(
     }
     // A solitary action may have all its padding below the label. Keep
     // that split inside its hit area so the button stays on its baseline.
-    if (w.child case final a.Wrap row) {
+    if (inside case final a.Wrap row) {
       child = ButtonRun(
         ((original?.vertical ?? 0) - (padding?.vertical ?? 0)).clamp(
           0.0,
@@ -2072,6 +2074,12 @@ h.Widget _primitive(
     final face = AlertFace.resolve(t, w);
     if (face != null) return themedAlert(w, face, render);
     return inlineAlert(w, t, render);
+  }
+  if (w is a.HeldContent) {
+    return h.KeyedSubtree(
+      key: h.GlobalObjectKey(w.slot),
+      child: render(w.child),
+    );
   }
   if (w is a.DisclosureContent) {
     if (t.controls.buttonStyle == a.ButtonStyleId.ascii && w.showTreeLines) {

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/control_feedback.dart'
     show FocusRing, focusInk;
@@ -18,6 +20,15 @@ import 'package:arcane_ui_flutter/src/studio.dart' show isStudio;
 import 'package:arcane_ui_flutter/src/table_look.dart';
 import 'package:arcane_ui_flutter/src/whole_pixels.dart';
 import 'package:flutter/material.dart';
+
+/// Room for the keys of a row in a menu of this [width]. Long ones wrap before
+/// the label runs out of space.
+BoxConstraints shortcutRoom(BuildContext context, [double? width]) =>
+    BoxConstraints(
+      maxWidth:
+          .42 *
+          math.min(width ?? double.infinity, MediaQuery.sizeOf(context).width),
+    );
 
 /// Surfaces that float above the page.
 enum PaperKind {

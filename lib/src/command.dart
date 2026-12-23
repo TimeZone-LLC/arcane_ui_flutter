@@ -339,10 +339,13 @@ class CommandList extends StatelessWidget {
               child: Text(split < 0 ? words : words.substring(0, split)),
             ),
             if (split >= 0)
-              look.shortcut(
-                words.substring(split + 2),
-                note.copyWith(fontSize: look.palette?.shortcut),
-                cap: true,
+              ConstrainedBox(
+                constraints: shortcutRoom(context),
+                child: look.shortcut(
+                  words.substring(split + 2),
+                  note.copyWith(fontSize: look.palette?.shortcut),
+                  cap: true,
+                ),
               ),
           ],
         );

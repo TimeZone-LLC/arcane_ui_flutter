@@ -134,7 +134,10 @@ class SlabCommands extends StatelessWidget {
                 child: Text(split < 0 ? words : words.substring(0, split)),
               ),
               if (split >= 0)
-                _key(words.substring(split + 2), rows.text, color),
+                ConstrainedBox(
+                  constraints: shortcutRoom(context),
+                  child: _key(words.substring(split + 2), rows.text, color),
+                ),
             ],
           );
         }),

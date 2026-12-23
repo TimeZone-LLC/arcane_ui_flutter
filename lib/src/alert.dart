@@ -151,12 +151,39 @@ Widget themedAlert(
     ),
   );
   final Widget content = f.raisedLine
-      ? Row(
-          spacing: 10,
-          children: [
-            Expanded(child: announcement),
-            for (final a.Widget action in body.inlineActions) render(action),
-          ],
+      ? LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints bounds) {
+            final List<a.Widget> actions = body.inlineActions;
+            final Widget? action = alert.action == null
+                ? null
+                : render(actions.removeAt(0));
+            // On a phone the action needs the room of the message.
+            final bool under =
+                action != null &&
+                bounds.maxWidth < MediaQuery.textScalerOf(context).scale(300);
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 10,
+              children: [
+                Row(
+                  spacing: 10,
+                  children: [
+                    Expanded(child: announcement),
+                    if (action != null && !under)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: bounds.maxWidth * .42,
+                        ),
+                        child: action,
+                      ),
+                    ...actions.map(render),
+                  ],
+                ),
+                if (under) action,
+              ],
+            );
+          },
         )
       : Column(
           mainAxisSize: MainAxisSize.min,

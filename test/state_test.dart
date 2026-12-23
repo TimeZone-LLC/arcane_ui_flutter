@@ -106,6 +106,33 @@ void main() {
     );
   }
 
+  testWidgets('keeps typed text and focus when a row turns into a column', (
+    tester,
+  ) async {
+    Future<void> draw(a.Axis direction) => show(
+      tester,
+      presets.values.first,
+      a.Flex(
+        direction: direction,
+        mainAxisSize: a.MainAxisSize.min,
+        spacing: 16,
+        children: const [
+          a.SizedBox(width: 200, child: notes),
+          a.Flexible(child: a.Text('Walden')),
+        ],
+      ),
+    );
+    final Finder field = find.byType(f.EditableText);
+    await draw(a.Axis.horizontal);
+    await tester.enterText(field, 'Chapter two');
+    final f.State<f.StatefulWidget> state = tester.state(field);
+    for (final a.Axis direction in [a.Axis.vertical, a.Axis.horizontal]) {
+      await draw(direction);
+      expect(tester.state(field), same(state));
+      expect(tester.widget<f.EditableText>(field).focusNode.hasFocus, isTrue);
+    }
+  });
+
   testWidgets('keeps typed text and focus when a grid gets one more child', (
     tester,
   ) async {

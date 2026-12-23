@@ -793,7 +793,11 @@ Widget _content(
         : render(child);
     return button.accessibleName == null
         ? content
-        : Semantics(label: button.accessibleName, child: content);
+        : Semantics(
+            label: button.accessibleName,
+            excludeSemantics: true,
+            child: content,
+          );
   }
   final Widget text = Text(
     caption,

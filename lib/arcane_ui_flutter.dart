@@ -914,11 +914,12 @@ h.Widget _primitive(
               height: horizontal ? null : w.effectiveSpacing,
             ),
           if (distribute && automatic(child)) const h.Spacer(),
-          if (gaps && child is! a.Flexible)
+          // Only a Flex can turn. Its children keep their state then.
+          if (child is! a.Flexible && (gaps || w.runtimeType == a.Flex))
             _Slot(
               child,
               GapBefore(
-                index == 0 ? 0 : gapBefore(index),
+                gaps && index > 0 ? gapBefore(index) : 0,
                 child: flexChild(index, child),
               ),
             )
@@ -3656,7 +3657,11 @@ h.Widget _defaultButton(
       ),
       child: icon == null
           ? w.child != null && !w.loading && w.label == null
-                ? render(w.child!)
+                ? h.Semantics(
+                    label: w.semanticLabel,
+                    excludeSemantics: w.semanticLabel != null,
+                    child: render(w.child!),
+                  )
                 : label
           : w.label == null
           ? h.Semantics(label: w.accessibleName, child: render(icon))

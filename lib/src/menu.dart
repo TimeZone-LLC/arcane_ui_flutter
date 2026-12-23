@@ -521,7 +521,10 @@ class _NativeMenuState extends State<NativeMenu> {
           if (shortcut != null)
             Padding(
               padding: const EdgeInsetsDirectional.only(start: 20),
-              child: look.shortcut(shortcut, note),
+              child: ConstrainedBox(
+                constraints: shortcutRoom(context, widget.menu.width),
+                child: look.shortcut(shortcut, note),
+              ),
             ),
           if (mark != null && markLast)
             Padding(

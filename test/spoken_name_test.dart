@@ -76,6 +76,38 @@ void main() {
       );
     }
   });
+  testWidgets('a button is read by its own name alone', (
+    WidgetTester tester,
+  ) async {
+    final SemanticsHandle handle = tester.ensureSemantics();
+    for (final a.ArcaneTheme theme in <a.ArcaneTheme>[
+      ...presets.values,
+      bare(null),
+    ]) {
+      await show(
+        tester,
+        theme,
+        a.Column(
+          children: <a.Widget>[
+            a.RatingStars(
+              rating: 2,
+              interactive: true,
+              onRatingChanged: (_) {},
+            ),
+            a.Button(
+              semanticLabel: 'Edit draft',
+              onPressed: () {},
+              child: const a.Text('Edit'),
+            ),
+          ],
+        ),
+      );
+      for (final String name in <String>['Rate 4 out of 5', 'Edit draft']) {
+        expect(find.bySemanticsLabel(name), findsOneWidget, reason: theme.name);
+      }
+    }
+    handle.dispose();
+  });
   testWidgets('a placeholder with other words is still read', (
     WidgetTester tester,
   ) async {

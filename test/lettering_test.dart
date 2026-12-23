@@ -1,10 +1,35 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/fonts.dart';
 import 'package:arcane_ui_flutter/src/scene.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'skins.dart';
+import 'theme_fonts.dart';
+
 void main() {
+  setUpAll(loadThemeFonts);
+  for (final TextDirection direction in TextDirection.values) {
+    testWidgets('chevrons follow a ${direction.name} page', (tester) async {
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: direction,
+          child: Column(
+            children: <Widget>[
+              LucideMark(a.ArcaneIcon.chevronRight()),
+              LucideMark(a.ArcaneIcon.save()),
+            ],
+          ),
+        ),
+      );
+      expect(
+        find.byType(Transform),
+        direction == TextDirection.rtl ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
   testWidgets(
     'ASCII keeps the full 58-cell heading at phone and desktop widths',
     (tester) async {
@@ -41,6 +66,42 @@ void main() {
       }
     },
   );
+
+  testWidgets('the steps of a short trail share a row of a small phone', (
+    WidgetTester tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(320, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      await show(
+        tester,
+        theme,
+        a.ArcanePagination.simple(
+          currentPage: 2,
+          totalPages: 9,
+          onPageChange: (int _) {},
+        ),
+      );
+      final Rect back = tester.getRect(find.textContaining('Previous'));
+      final Rect on = tester.getRect(find.textContaining('Next'));
+      expect(on.center.dy, closeTo(back.center.dy, .1), reason: theme.name);
+      expect(on.height, back.height, reason: theme.name);
+      expect(
+        DefaultTextStyle.of(tester.element(find.textContaining('Next')))
+            .style
+            .fontFeatures,
+        contains(const FontFeature.tabularFigures()),
+        reason: theme.name,
+      );
+      if (theme != a.ArcaneTheme.shadcn && theme != a.ArcaneTheme.win95) {
+        continue;
+      }
+      final Rect count = tester.getRect(find.textContaining('Page 2'));
+      expect(count.center.dy, closeTo(back.center.dy, 3), reason: theme.name);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   for (final style in a.ButtonStyleId.values) {
     testWidgets(

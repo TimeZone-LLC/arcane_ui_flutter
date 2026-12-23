@@ -27,7 +27,7 @@ void main() {
         (2.0, 2),
         (2.625, 3),
         (3.0, 3),
-        (4.0, 3),
+        (4.0, 2),
       ]) {
         tester.view.devicePixelRatio = ratio;
         await tester.pumpWidget(app);

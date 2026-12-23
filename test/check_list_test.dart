@@ -2,6 +2,7 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/classic.dart' show PixelIconMark;
 import 'package:flutter/material.dart' as f;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
@@ -63,8 +64,11 @@ void main() {
           final second = tester.getRect(find.text('Done'));
           expect(first.height, greaterThan(second.height));
           expect(second.top - first.bottom, closeTo(15, .1));
+          final star = a.ArcaneIcon.star();
           final marker = tester.getRect(
-            find.text(a.ArcaneIcon.star().character).first,
+            theme == a.ArcaneTheme.win95
+                ? find.byType(PixelIconMark).first
+                : find.text(star.cell(theme) ?? star.character).first,
           );
           expect(
             rtl
@@ -74,7 +78,7 @@ void main() {
           );
           final text = tester.widget<f.Text>(find.text(title));
           expect(text.style!.color, const f.Color(0xff224466));
-          expect(text.style!.fontSize, 16);
+          expect(text.style!.fontSize, a.crispSize(theme.font, 16));
           expect(tester.takeException(), isNull, reason: theme.name);
         }
       },

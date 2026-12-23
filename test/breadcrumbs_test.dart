@@ -6,6 +6,8 @@ import 'package:flutter/material.dart' as f;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'skins.dart';
+
 void main() {
   testWidgets(
     'breadcrumb keyboard, external links and current page semantics',
@@ -87,10 +89,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(
-        tester.getSemantics(find.text('Up')),
-        isSemantics(isButton: true),
-      );
+      expect(tester.getSemantics(find.text('Up')), isSemantics(isButton: true));
       await tester.tap(find.text('Up'));
       await tester.tap(find.text('Here'));
       expect(events, [0]);
@@ -104,4 +103,53 @@ void main() {
       expect(find.bySemanticsLabel('Breadcrumb'), findsNothing);
     },
   );
+
+  testWidgets('a crumb without an action keeps the gap of a link', (
+    WidgetTester tester,
+  ) async {
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      Future<double> gap({required bool links}) async {
+        await show(
+          tester,
+          theme,
+          a.ArcaneBreadcrumbs(
+            onItemClick: links ? (_, _) {} : null,
+            items: const <a.BreadcrumbItem>[
+              a.BreadcrumbItem(label: 'Home'),
+              a.BreadcrumbItem(label: 'Here'),
+            ],
+          ),
+        );
+        return tester.getTopLeft(find.text('Here')).dx -
+            tester.getTopRight(find.text('Home')).dx;
+      }
+
+      expect(
+        await gap(links: false),
+        closeTo(await gap(links: true), .1),
+        reason: theme.name,
+      );
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('a trail takes no extra room under a mouse', (
+    WidgetTester tester,
+  ) async {
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      await show(
+        tester,
+        theme,
+        a.ArcaneBreadcrumbs(
+          onItemClick: (_, _) {},
+          items: const <a.BreadcrumbItem>[
+            a.BreadcrumbItem(label: 'Home'),
+            a.BreadcrumbItem(label: 'Here'),
+          ],
+        ),
+      );
+      final Finder link = find.widgetWithText(f.TextButton, 'Home');
+      expect(link, findsOneWidget, reason: theme.name);
+      expect(tester.getSize(link).height, lessThan(30), reason: theme.name);
+    }
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }

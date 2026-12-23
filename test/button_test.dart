@@ -3,6 +3,8 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/material.dart' as f;
 import 'package:flutter_test/flutter_test.dart';
 
+import 'skins.dart' show holdStill;
+
 void main() {
   testWidgets('migrated presses run once before links, validation and reset', (
     tester,
@@ -145,6 +147,7 @@ void main() {
   testWidgets(
     'button destinations use the registered route or platform opener once',
     (tester) async {
+      holdStill(tester);
       final visits = <String>[];
       final services = a.PlatformServices()
         ..register(a.Operation.open, (uri) {

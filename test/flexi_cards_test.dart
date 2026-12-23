@@ -2,9 +2,14 @@ import 'dart:ui' show PointerDeviceKind;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/cell_frame.dart';
+import 'package:arcane_ui_flutter/src/looks/comic_art.dart';
+import 'package:arcane_ui_flutter/src/studio.dart' show FineBox;
 import 'package:flutter/material.dart' as f;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'skins.dart';
 
 a.FlexiCardItem item(
   String name, {
@@ -55,8 +60,28 @@ void main() {
       await mouse.addPointer(location: tester.getCenter(action));
       await tester.pumpAndSettle();
       final tileBox = tester.widget<f.AnimatedContainer>(tile('Details'));
-      final decoration = tileBox.decoration! as f.BoxDecoration;
-      expect(decoration.border!.top.color, f.Color(theme.colors.focusRing));
+      if (theme == a.ArcaneTheme.win95) {
+        expect(
+          (tileBox.decoration! as f.BoxDecoration).color,
+          isNot(f.Color(theme.colors.surface)),
+        );
+      } else {
+        final f.Color? edge = switch (tileBox) {
+          f.AnimatedContainer(child: CellFramed(:final frame)) => frame.ink,
+          f.AnimatedContainer(decoration: InkBox(:final f.Color line)) => line,
+          f.AnimatedContainer(decoration: FineBox(:final side)) => side.color,
+          f.AnimatedContainer(
+            decoration: f.BoxDecoration(:final f.BoxBorder border),
+          ) =>
+            border.top.color,
+          _ => null,
+        };
+        expect(
+          edge,
+          f.Color(a.ComicPrint.of(theme)?.line ?? theme.colors.focusRing),
+          reason: theme.name,
+        );
+      }
       expect(face().foregroundPainter, isNull, reason: theme.name);
       expect(face().painter, isNull, reason: theme.name);
       await mouse.down(tester.getCenter(action));
@@ -245,6 +270,37 @@ void main() {
       expect(tester.takeException(), isNull, reason: theme.name);
       await tester.tap(find.text('First'));
       await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('tiles beside each other are equally tall', (
+    WidgetTester tester,
+  ) async {
+    tester.view
+      ..physicalSize = const f.Size(900, 700)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      await show(
+        tester,
+        theme,
+        a.ArcaneFlexiCards(
+          items: <a.FlexiCardItem>[
+            item('Notes'),
+            item('Shelves', footer: const a.Text('Twelve books on four')),
+          ],
+        ),
+      );
+      for (final String? open in <String?>[null, 'Shelves']) {
+        if (open != null) {
+          await tester.tap(find.text(open));
+          await tester.pumpAndSettle();
+        }
+        final f.Rect left = tester.getRect(tile('Notes'));
+        final f.Rect right = tester.getRect(tile('Shelves'));
+        expect(left.top, right.top, reason: theme.name);
+        expect(left.height, closeTo(right.height, .1), reason: theme.name);
+      }
     }
   });
 }

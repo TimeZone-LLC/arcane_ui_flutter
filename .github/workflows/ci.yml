@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      packages:
+        description: Branch of the other packages
+        default: main
 
 permissions:
   contents: read
@@ -12,13 +16,23 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.9'
           channel: stable
+      # pub.dev still has the versions before the ten themes.
+      - name: Use the other packages from git
+        env:
+          BRANCH: ${{ inputs.packages || 'main' }}
+        run: |
+          cat > pubspec_overrides.yaml <<END
+          dependency_overrides:
+            arcane_ui: {git: {url: 'https://github.com/TimeZone-LLC/arcane_ui.git', ref: '$BRANCH'}}
+            arcane_ui_theme: {git: {url: 'https://github.com/TimeZone-LLC/arcane_ui_theme.git', ref: '$BRANCH'}}
+          END
       - run: flutter pub get
       - run: dart analyze
       - run: flutter test

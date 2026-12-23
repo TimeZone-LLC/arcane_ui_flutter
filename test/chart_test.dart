@@ -2,6 +2,7 @@ import 'dart:ui' show FontFeature;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/bars.dart';
 import 'package:flutter/material.dart' as f;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -80,11 +81,15 @@ void main() {
 
       await resize(480);
       final field = find.byType(f.TextField);
-      expect(tester.getSize(field), const f.Size(300, 160));
+      f.Size labelled() => tester
+          .getRect(find.text('Notes'))
+          .expandToInclude(tester.getRect(field))
+          .size;
+      expect(labelled(), const f.Size(300, 160));
       final controller = tester.widget<f.TextField>(field).controller!;
       await tester.enterText(field, 'Pending draft');
       await resize(180);
-      expect(tester.getSize(field), const f.Size(180, 160));
+      expect(labelled(), const f.Size(180, 160));
       expect(tester.widget<f.TextField>(field).controller, same(controller));
       expect(controller.text, 'Pending draft');
       expect(edits, ['Pending draft']);
@@ -109,9 +114,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final bars = tester.widgetList<f.LinearProgressIndicator>(
-      find.byType(f.LinearProgressIndicator),
-    );
+    final bars = tester.widgetList<LevelBar>(find.byType(LevelBar));
     expect(bars.map((b) => b.value), [0, .5, 1]);
     expect(bars.map((b) => b.color), everyElement(const f.Color(0xff2867bb)));
     expect(tester.takeException(), isNull);

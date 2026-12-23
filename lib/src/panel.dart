@@ -1,5 +1,10 @@
 import 'dart:ui' show SemanticsRole;
 
+import 'package:arcane_ui_flutter/src/control_feedback.dart';
+import 'package:arcane_ui_flutter/src/dialog_face.dart';
+import 'package:arcane_ui_flutter/src/look.dart';
+import 'package:arcane_ui_flutter/src/month.dart';
+import 'package:arcane_ui_flutter/src/paper.dart';
 import 'package:arcane_ui_flutter/src/window_insets.dart';
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:flutter/material.dart';
@@ -29,6 +34,9 @@ class _PanelState extends State<NativePanel> {
   late TextDirection direction;
   bool scheduled = false;
   final scope = FocusScopeNode(debugLabel: 'Arcane panel');
+
+  /// The papers of the themes differ in depth, and the content outlives them.
+  final GlobalKey content = GlobalKey();
   FocusNode? trigger;
 
   void show() {
@@ -59,7 +67,11 @@ class _PanelState extends State<NativePanel> {
             node.context?.findAncestorWidgetOfExactType<SelectionArea>() ==
             null,
       );
-      (controls.firstOrNull ?? scope).requestFocus();
+      final content = controls.where(
+        (node) =>
+            node.context?.findAncestorWidgetOfExactType<PanelClose>() == null,
+      );
+      (content.firstOrNull ?? controls.firstOrNull ?? scope).requestFocus();
     });
   }
 
@@ -67,20 +79,14 @@ class _PanelState extends State<NativePanel> {
     final previous = trigger;
     trigger = null;
     if (!scope.hasFocus) return;
-    if (!widget.panel.restoreFocus) {
+    if (widget.panel.restoreFocus &&
+        previous?.context?.mounted == true &&
+        previous!.canRequestFocus) {
+      previous.requestFocus();
+    } else {
       // Clear the parent history before Flutter detaches the focused child.
       scope.unfocus();
-    } else if (previous != null &&
-        previous.context?.mounted == true &&
-        previous.canRequestFocus) {
-      previous.requestFocus();
     }
-  }
-
-  @override
-  void deactivate() {
-    releaseFocus();
-    super.deactivate();
   }
 
   void remove() {
@@ -91,6 +97,7 @@ class _PanelState extends State<NativePanel> {
 
   @override
   void dispose() {
+    releaseFocus();
     remove();
     scope.dispose();
     super.dispose();
@@ -141,6 +148,8 @@ class _PanelState extends State<NativePanel> {
     final timing = MediaQuery.disableAnimationsOf(context)
         ? a.MotionTiming.none
         : widget.timing;
+    final NativeLook look = NativeLook.from(context);
+    final double margin = palette(look)?.margin ?? look.panel.margin;
     return TweenAnimationBuilder<double>(
       tween: Tween(
         begin: timing.duration == Duration.zero ? 1.0 : 0.0,
@@ -159,7 +168,7 @@ class _PanelState extends State<NativePanel> {
               if (panel.focusTrap)
                 ModalBarrier(
                   color: panel.showBackdrop
-                      ? Colors.black54
+                      ? NativeLook.from(context).barrier
                       : Colors.transparent,
                   dismissible: panel.barrierDismissible,
                   onDismiss: () => panel.onClose?.call(),
@@ -179,7 +188,16 @@ class _PanelState extends State<NativePanel> {
                   },
                   child: Padding(
                     padding: panel.placement == a.PanelPlacement.center
-                        ? const EdgeInsets.all(12)
+                        ? EdgeInsets.symmetric(
+                            vertical: margin,
+                            horizontal: fingerMonth(context)
+                                ? monthMargin(
+                                    room(context),
+                                    paper(context).insets.left,
+                                    margin,
+                                  )
+                                : margin,
+                          )
                         : EdgeInsets.zero,
                     child: LayoutBuilder(
                       builder: (context, bounds) {
@@ -203,10 +221,7 @@ class _PanelState extends State<NativePanel> {
                             viewport: viewport,
                             rem: rem,
                           ),
-                          child: Transform.scale(
-                            scale: .96 + .04 * amount,
-                            child: child,
-                          ),
+                          child: _enter(panel.placement, amount, child!),
                         );
                       },
                     ),
@@ -221,52 +236,111 @@ class _PanelState extends State<NativePanel> {
     );
   }
 
-  Widget surface(BuildContext context, a.Panel panel) => TapRegion(
-    onTapOutside: !panel.focusTrap && panel.barrierDismissible
-        ? (_) => panel.onClose?.call()
-        : null,
-    child: Semantics(
-      identifier: panel.id,
-      role: panel.alert ? SemanticsRole.alertDialog : SemanticsRole.dialog,
-      scopesRoute: panel.focusTrap,
-      namesRoute: panel.focusTrap,
-      explicitChildNodes: true,
-      label: panel.label,
-      child: CallbackShortcuts(
-        bindings: {
-          const SingleActivator(LogicalKeyboardKey.escape): () {
-            if (panel.escapeCloses) panel.onClose?.call();
+  /// The days of a month need more of a phone than other content.
+  bool fingerMonth(BuildContext context) =>
+      coarsePointer(context) &&
+      switch (widget.panel.content) {
+        final PanelContent content => content.month,
+        _ => false,
+      };
+
+  double room(BuildContext context) =>
+      MediaQuery.sizeOf(context).width -
+      WindowInsets.of(context).obscured.horizontal;
+
+  /// The look of the commands, where the panel holds them.
+  PaletteLook? palette(NativeLook look) => switch (widget.panel.content) {
+    final PanelContent content when content.palette(look) != null =>
+      look.palette,
+    _ => null,
+  };
+
+  Paper paper(BuildContext context) {
+    final look = NativeLook.from(context);
+    if (palette(look) case final PaletteLook palette) {
+      return look.paper(palette.paper);
+    }
+    return widget.panel.placement == a.PanelPlacement.center &&
+            fingerMonth(context)
+        ? monthPaper(look, PaperKind.dialog, room(context))
+        : look.panelPaper(widget.panel.placement, direction);
+  }
+
+  Widget surface(BuildContext context, a.Panel panel) {
+    final look = NativeLook.from(context);
+    final paper = this.paper(context);
+    return TapRegion(
+      onTapOutside: !panel.focusTrap && panel.barrierDismissible
+          ? (_) => panel.onClose?.call()
+          : null,
+      child: Semantics(
+        identifier: panel.id,
+        role: panel.alert ? SemanticsRole.alertDialog : SemanticsRole.dialog,
+        scopesRoute: panel.focusTrap,
+        namesRoute: panel.focusTrap,
+        explicitChildNodes: true,
+        label: panel.label,
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (panel.escapeCloses) panel.onClose?.call();
+            },
           },
-        },
-        child: FocusScope(
-          node: scope,
-          child: Material(
-            borderRadius: BorderRadius.circular(12),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (panel.showDragHandle)
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.outline,
-                          borderRadius: BorderRadius.circular(2),
+          child: FocusScope(
+            node: scope,
+            child: hostSurface(
+              context,
+              PaperSurface(
+                paper: paper,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (look.sheetHandle case final Widget handle
+                          when panel.showDragHandle)
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: handle,
+                          ),
                         ),
+                      Padding(
+                        padding: panel.content is PanelContent
+                            ? EdgeInsets.zero
+                            : look.panel.padding,
+                        child: KeyedSubtree(key: content, child: widget.child),
                       ),
-                    ),
-                  widget.child,
-                ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
+
+  /// Dialogs settle in place. Sheets and drawers travel from their edge.
+  Widget _enter(a.PanelPlacement placement, double amount, Widget child) {
+    final rest = 1 - amount;
+    final Offset? from = switch (placement) {
+      a.PanelPlacement.center => null,
+      a.PanelPlacement.top => Offset(0, -rest),
+      a.PanelPlacement.bottom => Offset(0, rest),
+      a.PanelPlacement.left => Offset(-rest, 0),
+      a.PanelPlacement.right => Offset(rest, 0),
+      a.PanelPlacement.start || a.PanelPlacement.end => Offset(
+        (placement == a.PanelPlacement.start) ==
+                (direction == TextDirection.ltr)
+            ? -rest
+            : rest,
+        0,
+      ),
+    };
+    return from == null
+        ? Transform.scale(scale: .96 + .04 * amount, child: child)
+        : FractionalTranslation(translation: from, child: child);
+  }
 }

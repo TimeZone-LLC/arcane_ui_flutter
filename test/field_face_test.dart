@@ -1,7 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:arcane_ui_flutter/src/menu.dart' show NativeMenu;
-import 'package:arcane_ui_flutter/src/button_face.dart' show TerminalFrame;
+import 'package:arcane_ui_flutter/src/cell_frame.dart';
+import 'package:arcane_ui_flutter/src/whole_pixels.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
@@ -50,7 +54,7 @@ void main() {
       );
       expect(tester.getSize(control).height, closeTo(36, .1));
     }
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('ASCII scene fields keep full labels and skip disabled choices', (
     tester,
@@ -140,12 +144,15 @@ void main() {
       ),
     );
     final open = find.ancestor(
-      of: find.text('['),
+      of: find.text('Apr 24, 2026'),
       matching: find.byType(InkWell),
     );
     final clear = find.bySemanticsLabel('Clear date');
-    expect(tester.getSize(open).height, 44);
-    expect(tester.getSize(clear).width, 36);
+    expect(
+      tester.getSize(open).height,
+      theme.fieldFace(a.ButtonSize.md)!.height,
+    );
+    expect(tester.getSize(clear).width, 44);
     expect(tester.widget<InkWell>(open).splashFactory, NoSplash.splashFactory);
     await tester.tap(clear);
     await tester.pump();
@@ -157,6 +164,8 @@ void main() {
       '${id.name} fields keep fixed labels, focus, rows and selection',
       (tester) async {
         final services = a.PlatformServices();
+        final touch = defaultTargetPlatform == TargetPlatform.android;
+        double target(double height) => touch ? math.max(44, height) : height;
         final changes = <String>[];
         final theme = a.ArcaneTheme(
           id.name,
@@ -196,26 +205,25 @@ void main() {
         final editor = find.byType(TextField).first;
         final multiline = find.byType(TextField).last;
         final select = find.byType(NativeMenu);
-        TerminalFrame editorFrame() => tester
+        CellFrame editorFrame() => tester
             .widgetList<CustomPaint>(
               find.ancestor(of: editor, matching: find.byType(CustomPaint)),
             )
             .map((paint) => paint.foregroundPainter)
-            .whereType<TerminalFrame>()
-            .single;
+            .whereType<CellFramePainter>()
+            .single
+            .frame;
         if (input.ascii) {
-          expect(editorFrame().ornament, '─┬');
-          expect(editorFrame().dashed, isTrue);
-          expect(editorFrame().ink, Color(input.hint));
+          expect(editorFrame().rule, CellRule.single);
+          expect(editorFrame().ink, Color(theme.colors.muted));
           expect(find.text('⌄'), findsOneWidget);
-          expect(find.text(']'), findsOneWidget);
           expect(find.bySemanticsLabel('⌄'), findsNothing);
         }
         final field = tester.widget<TextField>(editor);
         expect(field.decoration!.labelText, isNull);
         expect(field.style!.fontFamily, input.font);
         expect(field.style!.fontSize, input.fontSize);
-        expect(tester.getSize(editor).height, closeTo(input.height, 1));
+        expect(tester.getSize(editor).height, closeTo(target(input.height), 1));
         expect(
           tester.getSize(multiline).height,
           closeTo(
@@ -223,25 +231,28 @@ void main() {
             2,
           ),
         );
-        expect(tester.getSize(select).height, closeTo(menu.height, 1));
-        final label = find.text(input.comic ? 'EMAIL' : 'Email');
+        expect(tester.getSize(select).height, closeTo(target(menu.height), 1));
+        final label = find.text('Email');
         final title = tester.getRect(label);
         if (input.comic) {
           final style = tester.widget<Text>(label).style!;
-          expect(style.fontSize, 12);
-          expect(style.fontWeight, FontWeight.w800);
-          expect(style.letterSpacing, .66);
-          expect(find.text('MESSAGE'), findsOneWidget);
+          expect(style.fontFamily, 'ArcaneComic');
+          expect(style.fontSize, input.labelSize);
+          expect(find.text('Message'), findsOneWidget);
         }
+        // Win95 moves the letters of the caption, not the place it takes.
+        final Finder caption = input.classic
+            ? find.ancestor(of: label, matching: find.byType(WholePixels))
+            : label;
         expect(
-          tester.getTopLeft(editor).dy - title.bottom,
+          tester.getTopLeft(editor).dy - tester.getRect(caption).bottom,
           closeTo(input.labelGap, .1),
         );
         await tester.tap(label);
         await tester.pumpAndSettle();
         expect(field.focusNode!.hasFocus, isTrue);
         if (input.ascii) {
-          expect(editorFrame().ornament, '═╤');
+          expect(editorFrame().rule, CellRule.twin);
           expect(editorFrame().ink, Color(input.palette.secondaryForeground));
         }
         await tester.enterText(editor, 'Ada');

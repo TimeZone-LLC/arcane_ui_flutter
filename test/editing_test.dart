@@ -5,6 +5,23 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('a borderless input leaves the focus frame to its owner', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ArcaneApp(
+        child: a.Screen(
+          child: a.TextInput(borderless: true, value: '42', onChanged: (_) {}),
+        ),
+      ),
+    );
+    await tester.tap(find.byType(f.TextField));
+    await tester.pumpAndSettle();
+    final field = tester.widget<f.TextField>(find.byType(f.TextField));
+    expect(field.decoration!.border, f.InputBorder.none);
+    expect(field.decoration!.focusedBorder, f.InputBorder.none);
+  });
+
   testWidgets('indexed code keeps focus, gaps and parent replacements', (
     tester,
   ) async {
@@ -106,12 +123,13 @@ void main() {
 
     await render([2, null, 4, 8]);
     expect(find.bySemanticsLabel('Page 4'), findsOneWidget);
-    expect(find.text('…'), findsOneWidget);
+    final gap = find.text(a.ArcaneIcon.ellipsis().character);
+    expect(gap, findsOneWidget);
     expect(find.text('1'), findsNothing);
     await tester.tap(find.text('8'));
     await render([4, 6]);
     expect(find.text('8'), findsNothing);
-    expect(find.text('…'), findsNothing);
+    expect(gap, findsNothing);
     await tester.tap(find.text('6'));
     await render([]);
     expect(find.text('4'), findsNothing);
@@ -209,8 +227,8 @@ void main() {
       expect(calls, [false, true]);
       expect(find.text('Page 4 of 4'), findsOneWidget);
       expect(find.bySemanticsLabel('Page 2'), findsOneWidget);
-      await tester.tap(find.text('»'));
-      await tester.tap(find.text('← Previous'));
+      await tester.tap(find.text(a.ArcaneIcon.chevronsRight().character));
+      await tester.tap(find.text('Previous'));
       expect(pages, [4, 3]);
       await tester.pumpAndSettle();
     },
@@ -282,9 +300,9 @@ void main() {
     await tester.tap(find.text('Title'));
     await tester.pumpAndSettle();
     await tester.enterText(inputs.last, 'Draft');
-    await tester.tap(find.byTooltip('Cancel editing'));
+    await tester.tap(find.bySemanticsLabel('Cancel editing'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Edit text'));
+    await tester.tap(find.bySemanticsLabel('Edit text'));
     await tester.pumpAndSettle();
     expect(tester.widget<f.EditableText>(inputs.last).controller.text, 'Title');
     await tester.enterText(inputs.last, 'Revised');

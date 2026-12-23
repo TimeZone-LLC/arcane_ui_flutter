@@ -1,10 +1,14 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/classic.dart' show disabledInk;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'skins.dart';
 
 void main() {
   testWidgets(
@@ -61,8 +65,14 @@ void main() {
             );
           } else {
             final offset = switch (style) {
-              a.ButtonStyleId.ascii || a.ButtonStyleId.win95 => 2,
-              a.ButtonStyleId.neon => 1,
+              a.ButtonStyleId.shadcn || a.ButtonStyleId.studio => 2,
+              // One pixel of this space lies above the box itself.
+              a.ButtonStyleId.win95 => 1,
+              a.ButtonStyleId.neon => .5,
+              // These marks are centered on the first line of the label.
+              a.ButtonStyleId.arcane => .15,
+              a.ButtonStyleId.minimalism => 2.5,
+              a.ButtonStyleId.knowledgeBase => 2.875,
               _ => 0,
             };
             expect(
@@ -72,7 +82,14 @@ void main() {
             );
           }
           if (mobile) {
-            expect(row.height, greaterThanOrEqualTo(48), reason: style.name);
+            expect(
+              row.height,
+              greaterThanOrEqualTo(switch (style) {
+                a.ButtonStyleId.shadcn || a.ButtonStyleId.studio => 44,
+                _ => 48,
+              }),
+              reason: style.name,
+            );
           } else if (i == 0) {
             expect(row.height, lessThan(48), reason: style.name);
           }
@@ -280,13 +297,13 @@ void main() {
         await tester.pumpAndSettle();
         if (style == a.ButtonStyleId.win95) {
           final label = tester.widget<Text>(find.text('Locked')).style!;
-          expect(label.color, const Color(0xff808080));
+          expect(label.color, disabledInk(theme.colors.roles!));
           expect(label.shadows!.single.offset, const Offset(1, 1));
           expect(label.shadows!.single.color, Colors.white);
         }
         if (style == a.ButtonStyleId.shadcn) {
           final help = tester.widget<Text>(find.text('First choice')).style!;
-          expect(help.fontSize! * help.height!, closeTo(25.6, .01));
+          expect(help.fontSize! * help.height!, closeTo(19.5, .01));
         }
         if (style == a.ButtonStyleId.ascii) {
           for (final glyph in ['[×]', '[ ]', '(●)────', '(●)', '( )']) {
@@ -319,4 +336,79 @@ void main() {
       },
     );
   }
+
+  testWidgets('notes take the size and weight of their theme', (
+    WidgetTester tester,
+  ) async {
+    TextStyle type(String words) => tester
+        .renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text(words),
+            matching: find.byType(RichText),
+          ),
+        )
+        .text
+        .style!;
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      final a.FieldFace face = theme.fieldFace(a.ButtonSize.md)!;
+      await show(
+        tester,
+        theme,
+        a.Collection(
+          children: <a.Widget>[
+            const a.TextInput(label: 'Title', helperText: 'As on the cover'),
+            const a.TextInput(label: 'Year', error: 'Four digits'),
+            a.ArcaneCheckbox(
+              checked: true,
+              label: 'Read',
+              description: 'Hides the rest',
+              onChanged: (bool? _) {},
+            ),
+          ],
+        ),
+      );
+      for (final String words in <String>[
+        'As on the cover',
+        'Four digits',
+        'Hides the rest',
+      ]) {
+        final TextStyle style = type(words);
+        final String reason = '${theme.name}: $words';
+        expect(style.fontSize, face.descriptionSize, reason: reason);
+        expect(
+          style.fontWeight ?? FontWeight.w400,
+          FontWeight.values[face.descriptionWeight ~/ 100 - 1],
+          reason: reason,
+        );
+      }
+    }
+  });
+
+  testWidgets('a locked switch fades its label like a check box', (
+    WidgetTester tester,
+  ) async {
+    Color ink(String words) => tester
+        .renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text(words),
+            matching: find.byType(RichText),
+          ),
+        )
+        .text
+        .style!
+        .color!;
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      await show(
+        tester,
+        theme,
+        const a.Collection(
+          children: <a.Widget>[
+            a.ArcaneCheckbox(checked: true, label: 'Read', disabled: true),
+            a.ArcaneToggleSwitch(value: true, label: 'Alarm', disabled: true),
+          ],
+        ),
+      );
+      expect(ink('Alarm'), ink('Read'), reason: theme.name);
+    }
+  });
 }

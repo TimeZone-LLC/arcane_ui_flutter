@@ -1,10 +1,55 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/classic.dart';
+import 'package:arcane_ui_flutter/src/fonts.dart';
+import 'package:arcane_ui_flutter/src/pixel_art.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart' as f;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'skins.dart';
+
 void main() {
+  testWidgets('the open list of a select is as wide as its field', (
+    WidgetTester tester,
+  ) async {
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      await tester.pumpWidget(const f.SizedBox());
+      await tester.pumpWidget(
+        ArcaneApp(
+          child: a.Theme(
+            data: theme,
+            child: a.Center(
+              child: a.SizedBox(
+                width: 640,
+                child: a.ArcaneSelect.strings(
+                  label: 'Color',
+                  options: const <String>['Sky', 'Fog'],
+                  value: 'Sky',
+                  onChanged: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sky'));
+      await tester.pumpAndSettle();
+      final double row = tester
+          .getSize(
+            find.ancestor(
+              of: find.text('Fog'),
+              matching: find.byType(f.MenuItemButton),
+            ),
+          )
+          .width;
+      expect(row, inInclusiveRange(600, 640), reason: theme.name);
+    }
+  });
+
   testWidgets('custom control metrics carry through the dropdown rows', (
     tester,
   ) async {
@@ -56,6 +101,149 @@ void main() {
     );
   });
 
+  testWidgets('a separator crosses the menu of every theme', (
+    WidgetTester tester,
+  ) async {
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      await tester.pumpWidget(const f.SizedBox.shrink());
+      await show(
+        tester,
+        theme,
+        a.ArcaneDropdownMenu(
+          trigger: const a.Text('Shelf'),
+          triggerLabel: 'Shelf',
+          items: <a.ArcaneMenuItem>[
+            a.MenuItemAction(label: 'New shelf', onSelect: () {}),
+            const a.MenuItemSeparator(),
+            a.MenuItemAction(label: 'Rename', onSelect: () {}),
+          ],
+        ),
+      );
+      await tester.tap(find.text('Shelf'));
+      await tester.pumpAndSettle();
+      Rect row(String label) => tester.getRect(
+        find.ancestor(
+          of: find.text(label),
+          matching: find.byType(f.MenuItemButton),
+        ),
+      );
+      final Rect above = row('New shelf');
+      // One pixel more on both sides, since some rules fill their gap.
+      final Picture gap = (await photograph(tester)).crop(
+        Rect.fromLTRB(
+          above.left,
+          above.bottom - 1,
+          above.right,
+          row('Rename').top + 1,
+        ),
+      );
+      final List<int> inked = <int>[
+        for (int x = 0; x < gap.width; x++)
+          if (<int>{for (int y = 0; y < gap.height; y++) gap.at(x, y)}.length >
+              1)
+            x,
+      ];
+      expect(inked, isNotEmpty, reason: theme.name);
+      expect(
+        inked.last - inked.first,
+        greaterThan(gap.width * .8),
+        reason: theme.name,
+      );
+    }
+  });
+
+  testWidgets('a note in a menu is five sixths of its label', (
+    WidgetTester tester,
+  ) async {
+    double size(String words) => tester
+        .renderObject<RenderParagraph>(
+          find.descendant(
+            of: find.text(words),
+            matching: find.byType(f.RichText),
+          ),
+        )
+        .text
+        .style!
+        .fontSize!;
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      await tester.pumpWidget(const f.SizedBox.shrink());
+      await show(
+        tester,
+        theme,
+        a.ArcaneDropdownMenu(
+          trigger: const a.Text('Shelf'),
+          triggerLabel: 'Shelf',
+          items: <a.ArcaneMenuItem>[
+            a.MenuItemAction(
+              label: 'Rename',
+              description: 'Keeps the books',
+              onSelect: () {},
+            ),
+          ],
+        ),
+      );
+      await tester.tap(find.text('Shelf'));
+      await tester.pumpAndSettle();
+      expect(
+        size('Keeps the books'),
+        closeTo(switch (theme.controls.buttonStyle) {
+          a.ButtonStyleId.shadcn ||
+          a.ButtonStyleId.minimalism ||
+          a.ButtonStyleId.studio => 12,
+          // Pixel type comes in whole steps.
+          a.ButtonStyleId.win95 => 14,
+          _ => size('Rename') * 5 / 6,
+        }, .01),
+        reason: theme.name,
+      );
+    }
+  });
+
+  testWidgets('marks of an Arcane menu stand under its icons', (tester) async {
+    await show(
+      tester,
+      a.ArcaneTheme.arcane,
+      a.ArcaneDropdownMenu(
+        trigger: const a.Text('Shelf'),
+        triggerLabel: 'Shelf',
+        items: <a.ArcaneMenuItem>[
+          a.MenuItemAction(
+            label: 'New shelf',
+            icon: a.ArcaneIcon.plus(),
+            onSelect: () {},
+          ),
+          a.MenuItemCheckbox(
+            label: 'Show covers',
+            checked: true,
+            onChanged: (_) {},
+          ),
+          a.MenuItemRadio(
+            label: 'Cozy',
+            group: 'Rows',
+            value: 'Cozy',
+            selected: true,
+            onChanged: (_) {},
+          ),
+        ],
+      ),
+    );
+    await tester.tap(find.text('Shelf'));
+    await tester.pumpAndSettle();
+    final double icon = tester
+        .getCenter(
+          find.byWidgetPredicate(
+            (f.Widget w) =>
+                w is LucideMark && w.icon.name == a.ArcaneIcon.plus().name,
+          ),
+        )
+        .dx;
+    final Finder marks = find.byType(PixelMark);
+    expect(marks, findsNWidgets(2));
+    for (int i = 0; i < 2; i++) {
+      expect(tester.getCenter(marks.at(i)).dx, icon);
+    }
+  });
+
   testWidgets('focused Win95 radio mark uses the selected label ink', (
     tester,
   ) async {
@@ -104,13 +292,18 @@ void main() {
     final label = find.text('Windows 95');
     expect(f.Focus.of(tester.element(label)).hasFocus, isTrue);
     expect(ink(label), f.Color(theme.colors.roles!.primaryForeground));
-    expect(ink(find.byIcon(f.Icons.circle)), ink(label));
+    final mark = tester.widget<PixelSignMark>(find.byType(PixelSignMark));
+    expect((mark.sign, mark.ink), (PixelSign.bullet, ink(label)));
   });
 
   testWidgets('navigation dropdown uses the sheet chevron and opens on tap', (
     tester,
   ) async {
-    for (final style in [a.ButtonStyleId.ascii, a.ButtonStyleId.shadcn]) {
+    for (final a.ButtonStyleId style in [
+      a.ButtonStyleId.ascii,
+      a.ButtonStyleId.shadcn,
+      a.ButtonStyleId.arcane,
+    ]) {
       final theme = a.ArcaneTheme(
         style.name,
         columns: a.ArcaneTheme.grid,
@@ -142,6 +335,90 @@ void main() {
       await tester.tapAt(const f.Offset(2, 2));
       await tester.pumpAndSettle();
       expect(find.text('Catalog'), findsNothing);
+    }
+  });
+
+  testWidgets('the left and right arrows go through the menus of a bar', (
+    WidgetTester tester,
+  ) async {
+    for (final bool rtl in <bool>[false, true]) {
+      final a.Widget bar = a.ArcaneMenubar(
+        menus: <a.ArcaneMenubarMenu>[
+          for (final (String name, List<a.ArcaneMenuItem> items)
+              in <(String, List<a.ArcaneMenuItem>)>[
+                (
+                  'File',
+                  <a.ArcaneMenuItem>[
+                    a.MenuItemSubmenu(
+                      label: 'Share',
+                      children: <a.ArcaneMenuItem>[
+                        a.MenuItemAction(label: 'By mail', onSelect: () {}),
+                      ],
+                    ),
+                  ],
+                ),
+                (
+                  'Edit',
+                  <a.ArcaneMenuItem>[
+                    a.MenuItemAction(label: 'Paste', onSelect: () {}),
+                  ],
+                ),
+                (
+                  'View',
+                  <a.ArcaneMenuItem>[
+                    a.MenuItemAction(label: 'Zoom', onSelect: () {}),
+                  ],
+                ),
+              ])
+            a.ArcaneMenubarMenu(label: name, items: items),
+        ],
+      );
+      await tester.pumpWidget(const f.SizedBox.shrink());
+      await show(
+        tester,
+        a.ArcaneTheme.studio,
+        a.ArcaneDirection(
+          value: rtl ? a.ArcaneDirectionValue.rtl : a.ArcaneDirectionValue.ltr,
+          children: <a.Widget>[bar],
+        ),
+      );
+      final LogicalKeyboardKey on = rtl
+          ? LogicalKeyboardKey.arrowLeft
+          : LogicalKeyboardKey.arrowRight;
+      final LogicalKeyboardKey back = rtl
+          ? LogicalKeyboardKey.arrowRight
+          : LogicalKeyboardKey.arrowLeft;
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      bool focused(String name) =>
+          f.Focus.of(tester.element(find.text(name))).hasPrimaryFocus;
+
+      await press(LogicalKeyboardKey.tab);
+      expect(focused('File'), isTrue);
+      await press(on);
+      expect(focused('Edit'), isTrue);
+      await press(back);
+      await press(back);
+      expect(focused('View'), isTrue, reason: 'The bar goes round.');
+      expect(find.text('Zoom'), findsNothing);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(focused('Zoom'), isTrue);
+      await press(on);
+      expect(find.text('Zoom'), findsNothing);
+      expect(focused('Share'), isTrue);
+      await press(on);
+      expect(focused('By mail'), isTrue, reason: 'A branch opens first.');
+      await press(back);
+      expect(focused('Share'), isTrue);
+      await press(on);
+      await press(on);
+      expect(find.text('Share'), findsNothing);
+      expect(focused('Paste'), isTrue);
+      await press(back);
+      expect(focused('Share'), isTrue);
     }
   });
 
@@ -357,4 +634,49 @@ void main() {
       isNull,
     );
   });
+
+  for (final PointerDeviceKind kind in <PointerDeviceKind>[
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+  ]) {
+    testWidgets(
+      'a select opened by ${kind.name} shows its chosen row at rest',
+      (WidgetTester tester) async {
+        for (final MapEntry(key: String name, value: a.ArcaneTheme theme)
+            in presets.entries) {
+          await show(
+            tester,
+            theme,
+            a.ArcaneSelect.strings(
+              label: 'Guide',
+              options: const <String>['Core', 'Themes', 'Testing'],
+              value: 'Themes',
+              onChanged: (_) {},
+            ),
+          );
+          await tester.tap(find.text('Themes'), kind: kind);
+          await tester.pumpAndSettle();
+          final Picture picture = await photograph(tester);
+          // Inside the frame of a row, clear of its mark and its words.
+          int fill(String row) {
+            final Offset corner = tester
+                .getRect(find.widgetWithText(f.MenuItemButton, row))
+                .topLeft;
+            return picture.at(corner.dx.round() + 4, corner.dy.round() + 4);
+          }
+
+          final a.ThemePalette p = theme.colors.roles!;
+          expect(fill('Themes'), switch (theme.controls.buttonStyle) {
+            a.ButtonStyleId.win95 => p.primary,
+            a.ButtonStyleId.arcane => p.accent,
+            a.ButtonStyleId.studio => p.accentContainer,
+            a.ButtonStyleId.neubrutalism => p.muted,
+            a.ButtonStyleId.neucomic => a.ComicPrint(p).tone,
+            _ => fill('Core'),
+          }, reason: name);
+          await tester.pumpWidget(const f.SizedBox());
+        }
+      },
+    );
+  }
 }

@@ -147,7 +147,10 @@ void main() {
         final before = tester.getCenter(saved);
         await keyboard(tester, 280);
         expect(tester.getCenter(saved), before.translate(0, -264));
-        expect(tester.getBottomLeft(find.text('Dismiss')).dy, lessThan(360));
+        expect(
+          tester.getBottomLeft(find.bySemanticsLabel(RegExp('^Dismiss'))).dy,
+          lessThan(360),
+        );
         await keyboard(tester, 0);
         expect(tester.getCenter(saved), before);
       },

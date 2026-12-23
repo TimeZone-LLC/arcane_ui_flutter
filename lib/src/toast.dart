@@ -63,10 +63,7 @@ class _NativeToastState extends State<NativeToast> {
                   bindings: {
                     const SingleActivator(LogicalKeyboardKey.escape): ?dismiss,
                   },
-                  child: Material(
-                    type: MaterialType.transparency,
-                    child: widget.content,
-                  ),
+                  child: widget.content,
                 ),
               ),
             ),

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:ui' show FlutterView;
 
+import 'package:arcane_ui_flutter/src/look.dart';
+import 'package:arcane_ui_flutter/src/pixels.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
@@ -45,9 +47,12 @@ mixin VisibleAnimation<T extends StatefulWidget>
     // and restart the sample clock when the enclosing route becomes active.
     final enabled = moving && TickerMode.valuesOf(context).enabled;
     if (!enabled) _setVisible(false);
-    return _VisibilityBoundary(
-      onChanged: enabled ? _setVisible : null,
-      child: child,
+    return anchored(
+      NativeLook.from(context).theme,
+      _VisibilityBoundary(
+        onChanged: enabled ? _setVisible : null,
+        child: child,
+      ),
     );
   }
 

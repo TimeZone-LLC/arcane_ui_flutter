@@ -6,8 +6,11 @@ import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:arcane_ui_flutter/src/scene.dart'
     show NativeFrame, NativeScene, SceneSampling;
 import 'package:flutter/material.dart' as f;
-import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter/rendering.dart'
+    show RenderParagraph, RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
+
+import 'skins.dart' show Picture, photograph, presets, show;
 
 class _PaintCount extends a.AsciiFieldController {
   int paints = 0;
@@ -1261,4 +1264,51 @@ void main() {
     expect(controller.capture(), isEmpty);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('character art takes the ink of the accent as text', (
+    tester,
+  ) async {
+    for (final MapEntry<String, a.ArcaneTheme> preset in presets.entries) {
+      await show(tester, preset.value, const a.AsciiArt('::'));
+      expect(
+        tester.renderObject<RenderParagraph>(find.text('::')).text.style!.color,
+        f.Color(preset.value.colors.accentInk),
+        reason: preset.key,
+      );
+    }
+  });
+
+  for (final MapEntry(key: String name, value: a.ArcaneTheme theme)
+      in presets.entries) {
+    if (const a.AsciiFrame(child: a.SizedBox()).cells(theme)) continue;
+    testWidgets('$name: a heavy frame is two lines with marks inside them', (
+      WidgetTester tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const f.Size(800, 600);
+      addTearDown(tester.view.reset);
+      await show(
+        tester,
+        theme,
+        const a.Padding(
+          padding: a.EdgeInsets.all(20.4),
+          child: a.AsciiFrame(
+            style: a.AsciiFrameStyle.heavy,
+            child: a.Text('Plate'),
+          ),
+        ),
+      );
+      final f.Rect frame = tester.getRect(find.byType(NativeFrame));
+      final Picture picture = await photograph(tester);
+      final int y = frame.center.dy.round(), x = frame.left.round();
+      final int page = picture.at(x + 6, y);
+      expect(
+        <int>[for (int i = 0; i < 4; i++) picture.at(x + i, y)],
+        <int>[theme.colors.muted, page, theme.colors.muted, page],
+      );
+      final f.Rect mark = tester.getRect(find.text('╔'));
+      expect(mark.topLeft - frame.topLeft, const f.Offset(3, 3));
+    });
+  }
 }

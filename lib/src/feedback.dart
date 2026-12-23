@@ -1,6 +1,15 @@
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsValidationResult;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui/card_face.dart' show Skin;
+import 'package:arcane_ui/studio_face.dart';
+import 'package:arcane_ui_flutter/src/choice_face.dart';
+import 'package:arcane_ui_flutter/src/field_row.dart';
+import 'package:arcane_ui_flutter/src/fonts.dart';
+import 'package:arcane_ui_flutter/src/group_box.dart';
+import 'package:arcane_ui_flutter/src/look.dart';
+import 'package:arcane_ui_flutter/src/whole_pixels.dart';
 import 'package:flutter/material.dart';
 
 typedef Renderer = Widget Function(a.Widget);
@@ -131,9 +140,13 @@ Widget fieldSet(
   BuildContext context,
   a.ArcaneFieldSet fields,
   Renderer render,
+  a.ArcaneTheme theme,
 ) {
   final disabled = fields.disabled || FieldSetState.disabledOf(context);
   final legend = fields.legend;
+  final Widget? title = legend == null
+      ? null
+      : ExcludeSemantics(child: render(legend));
   return FieldSetState(
     disabled: disabled,
     child: Semantics(
@@ -145,15 +158,18 @@ Widget fieldSet(
         excluding: disabled,
         child: IgnorePointer(
           ignoring: disabled,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            spacing: 8,
-            children: [
-              if (legend != null) ExcludeSemantics(child: render(legend)),
-              render(fields.content),
-            ],
-          ),
+          child: title != null && classicGroups(theme)
+              ? GroupBox(
+                  palette: theme.colors.roles!,
+                  title: title,
+                  child: render(fields.content),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [?title, render(fields.content)],
+                ),
         ),
       ),
     ),
@@ -191,60 +207,163 @@ class FieldTarget extends InheritedWidget {
   const FieldTarget({required this.node, required super.child, super.key});
   static FocusNode? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<FieldTarget>()?.node;
+
+  /// Runs [clear] and gives the focus to the field that it emptied.
+  static VoidCallback? clearing(BuildContext context, VoidCallback? clear) {
+    final FocusNode? field = of(context);
+    return clear == null || field == null
+        ? clear
+        : () {
+            clear();
+            field.requestFocus();
+          };
+  }
+
   @override
   bool updateShouldNotify(FieldTarget oldWidget) => node != oldWidget.node;
 }
 
-Widget fieldLayout(a.FieldLayout layout, Renderer render, a.ArcaneTheme theme) {
-  final styled = theme.fieldFace(a.ButtonSize.md) != null;
-  final labelGap = styled ? 12.0 : theme.controls?.labelGap ?? 8.0;
-  if (layout.label == null) return render(layout.content);
+/// Gives a control outside a form field a target of its own.
+class OwnTarget extends StatefulWidget {
+  final Widget child;
+  const OwnTarget({required this.child, super.key});
+
+  @override
+  State<OwnTarget> createState() => _OwnTargetState();
+}
+
+class _OwnTargetState extends State<OwnTarget> {
+  final FocusNode _node = FocusNode();
+
+  @override
+  void dispose() {
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FieldTarget(node: _node, child: widget.child);
+}
+
+/// Centers the first line beside a Studio switch on the switch.
+a.Widget _besideSwitch(
+  BuildContext context,
+  a.Widget content,
+  a.ArcaneTheme theme,
+) {
+  if (content case a.Row(
+    children: [
+      final a.ArcaneToggleSwitch mark,
+      a.Expanded(child: final a.Widget rest),
+    ],
+    :final double spacing,
+  )) {
+    final double height = coarsePointer(context)
+        ? theme.targetSize
+        : theme.controls.heightMd - 2;
+    final double line = MediaQuery.textScalerOf(context)
+        .scale(Skin(theme).denseLine);
+    return a.Row(
+      crossAxisAlignment: a.CrossAxisAlignment.start,
+      spacing: spacing,
+      children: <a.Widget>[
+        mark,
+        a.Expanded(
+          child: a.Padding(
+            padding: a.EdgeInsets.only(top: math.max(0, (height - line) / 2)),
+            child: rest,
+          ),
+        ),
+      ],
+    );
+  }
+  return content;
+}
+
+Widget fieldLayout(
+  BuildContext context,
+  a.FieldLayout layout,
+  Renderer render,
+  a.ArcaneTheme theme,
+) {
+  final a.FieldFace? face = theme.fieldFace(a.ButtonSize.md);
+  final double ownGap = theme.controls.labelGap;
+  final double sideGap = face == null ? ownGap : 12;
+  final double labelGap = switch (face) {
+    null || a.FieldFace(arcane: true) || a.FieldFace(ruled: true) => ownGap,
+    a.FieldFace(classic: true) ||
+    a.FieldFace(shadcn: true) ||
+    a.FieldFace(studio: true) => face.labelGap,
+    _ => 12,
+  };
+  if (layout.label == null) {
+    return render(
+      face != null && face.studio
+          ? _besideSwitch(context, layout.content, theme)
+          : layout.content,
+    );
+  }
   return LayoutBuilder(
     builder: (context, bounds) {
+      final TextScaler scaler = MediaQuery.textScalerOf(context);
+      final bool touch = coarsePointer(context);
+      // Under a mouse a small mark is as high as its line.
+      final double rowHeight = switch (face) {
+        a.FieldFace(shadcn: true) => touch ? 44 : 20,
+        a.FieldFace(studio: true) when !touch => face.height,
+        _ when !touch => ChoiceFace(
+          theme,
+          ChoiceKind.toggle,
+          a.ComponentSize.md,
+          a.ColorVariant.primary,
+        ).toggleHeight,
+        _ => kMinInteractiveDimension,
+      };
       final horizontal =
           bounds.hasBoundedWidth &&
           switch (layout.orientation) {
             a.FieldOrientation.vertical => false,
             a.FieldOrientation.horizontal => true,
             a.FieldOrientation.responsive =>
-              bounds.maxWidth >= MediaQuery.textScalerOf(context).scale(448),
+              bounds.maxWidth >= scaler.scale(448),
           };
-      final autoLabel = horizontal && styled && layout.labelWidth == null;
-      // Retain the subtree across the breakpoint so selection and IME survive.
-      return Flex(
-        direction: horizontal ? Axis.horizontal : Axis.vertical,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: autoLabel
-                ? BoxConstraints(maxWidth: bounds.maxWidth * .55)
-                : BoxConstraints.tightFor(
-                    width: horizontal
-                        ? (layout.labelWidth ?? bounds.maxWidth * .32).clamp(
-                            0,
-                            bounds.maxWidth * .48,
-                          )
-                        : null,
-                  ),
-            child: render(layout.label!),
-          ),
-          SizedBox(
-            width: horizontal ? labelGap : 0,
-            height: horizontal ? 0 : labelGap,
-          ),
-          // Match flex:auto on the label and flex:1 on the field content.
-          Flexible(
-            flex: autoLabel ? 1 : 0,
-            fit: autoLabel ? FlexFit.tight : FlexFit.loose,
-            child: const SizedBox.shrink(),
-          ),
-          Flexible(
-            flex: horizontal ? 1 : 0,
-            fit: horizontal ? FlexFit.tight : FlexFit.loose,
-            child: render(layout.content),
-          ),
-        ],
+      Widget centered(Widget part, {bool stretch = false}) =>
+          horizontal && !layout.baseline
+          ? ConstrainedBox(
+              constraints: BoxConstraints(minHeight: rowHeight),
+              child: stretch
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[part],
+                    )
+                  : Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: part,
+                    ),
+            )
+          : part;
+      return FieldRow(
+        horizontal: horizontal,
+        baseline: layout.baseline,
+        gap: horizontal ? sideGap : labelGap,
+        // An editor needs more of a narrow row than a mark.
+        least: math.min(
+          bounds.maxWidth * (layout.baseline ? .55 : .4),
+          scaler.scale(192),
+        ),
+        labelWidth: face != null && layout.labelWidth == null
+            ? null
+            : (layout.labelWidth ?? bounds.maxWidth * .32).clamp(
+                0,
+                bounds.maxWidth * .48,
+              ),
+        label: centered(render(layout.label!)),
+        content: centered(render(layout.content), stretch: true),
       );
     },
   );
@@ -258,6 +377,16 @@ Widget fieldLabel(
   a.FieldFace? face,
 ) {
   final node = FieldTarget.of(context);
+  final TextStyle style = face == null
+      ? const TextStyle(fontWeight: FontWeight.w600)
+      : TextStyle(
+          fontFamily: face.labelFont,
+          fontFamilyFallback: faceFallback(face.labelFont),
+          fontWeight: FontWeight.values[face.formLabelWeight ~/ 100 - 1],
+          fontSize: face.formLabelSize,
+          height: face.formLabelHeight,
+          letterSpacing: face.labelTracking,
+        );
   return Wrap(
     spacing: 6,
     runSpacing: 6,
@@ -273,23 +402,21 @@ Widget fieldLabel(
             if (label.text != null)
               ExcludeSemantics(
                 excluding: scope != null,
-                child: Text(
-                  face?.comic == true ? label.text!.toUpperCase() : label.text!,
-                  style: face == null
-                      ? const TextStyle(fontWeight: FontWeight.w600)
-                      : TextStyle(
-                          fontFamily: face.comic ? face.font : face.labelFont,
-                          fontWeight: FontWeight
-                              .values[face.formLabelWeight ~/ 100 - 1],
-                          fontSize: face.formLabelSize,
-                          height: face.formLabelHeight,
-                          letterSpacing: face.comic ? .66 : 0,
-                        ),
-                ),
+                child: WholePixels.words(Text(label.text!, style: style)),
               )
             else
               render(label.child!),
-            if (label.required) const ExcludeSemantics(child: Text('*')),
+            if (label.required)
+              ExcludeSemantics(
+                child: WholePixels.words(
+                  Text(
+                    '*',
+                    style: face?.classic == true || face?.studio == true
+                        ? style
+                        : null,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -305,13 +432,14 @@ Widget fieldSemantics(
   required String? error,
   required bool hasLabel,
   bool invalid = false,
+  String? name,
   required String? identifier,
 }) {
   return Semantics(
     identifier: identifier ?? scope?.identifier,
     // Keep nearby text out of the field's label and touch target.
     container: true,
-    label: hasLabel ? null : scope?.label?.text,
+    label: hasLabel ? null : scope?.label?.text ?? name,
     hint: scope?.hint,
     isRequired: required || scope?.label?.required == true ? true : null,
     validationResult: invalid || scope?.invalid == true || error != null

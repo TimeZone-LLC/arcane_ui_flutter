@@ -43,7 +43,7 @@ void main() {
       await tester.tap(checks.at(1));
       await tester.pumpAndSettle();
       expect(values(), [null, true, false]);
-      await tester.tap(find.text('Task ↕'));
+      await tester.tap(find.text('Task'));
       await tester.pumpAndSettle();
       expect(values(), [null, false, true]);
       expect(
@@ -93,7 +93,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final title = find.text('Session ↕');
+    final title = find.text('Session');
     final before = tester.getTopLeft(title);
     final first = tester.getTopLeft(find.text('Item 0'));
     await tester.drag(find.text('Item 1'), const f.Offset(0, -150));

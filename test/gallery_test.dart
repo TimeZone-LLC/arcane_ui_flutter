@@ -131,7 +131,7 @@ void main() {
     expect(point() - origin, const f.Offset(65, 61));
     await tester.tap(handle);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Move Lake up'));
+    await tester.tap(find.bySemanticsLabel('Move Lake up'));
     await tester.pumpAndSettle();
     expect(point() - origin, const f.Offset(65, 45));
     tester.view.physicalSize = const f.Size(320, 860);
@@ -230,7 +230,7 @@ void main() {
         tester.getTopLeft(find.text('Photo B')).dy,
         lessThan(tester.getTopLeft(find.text('Photo A')).dy),
       );
-      await tester.tap(find.byTooltip('Move A earlier'));
+      await tester.tap(find.bySemanticsLabel('Move A earlier'));
       await tester.pumpAndSettle();
       expect(order, ['BAC', 'ABD']);
       tester.view.physicalSize = const f.Size(1024, 640);

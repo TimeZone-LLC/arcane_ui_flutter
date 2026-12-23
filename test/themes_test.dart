@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' show ImageByteFormat;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
@@ -6,12 +7,79 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
-import 'package:flutter/material.dart'
-    show Theme, LinearProgressIndicator, CircularProgressIndicator;
+import 'package:arcane_ui_flutter/src/bars.dart';
+import 'package:arcane_ui_flutter/src/meters.dart' show MeterSpinner;
+import 'package:flutter/material.dart' show Theme;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// Keep the default appearance on screen for the geometry and golden checks.
+import 'skins.dart';
+import 'theme_fonts.dart';
+
+/// The text guideline of the test library takes the two commonest colors of a
+/// label, which can be a frame, dots or the soft edge of a thin stroke. Compare
+/// the ink of every label, as named and as painted, with the color behind it.
+Future<void> expectReadable(WidgetTester tester, Key key, String reason) async {
+  const double scale = 3;
+  final Picture picture = await photograph(tester, of: key, scale: scale);
+  for (final Element element in find.byType(RichText).evaluate()) {
+    if (_disabled(element)) continue;
+    final RichText label = element.widget as RichText;
+    final RenderBox box = element.renderObject! as RenderBox;
+    final Rect area = (box.localToGlobal(Offset.zero) & box.size)
+        .inflate(1)
+        .intersect(
+          Offset.zero &
+              Size(picture.width.toDouble(), picture.height.toDouble()) / scale,
+        );
+    if (area.isEmpty) continue;
+    final Picture shown = picture.crop(
+      area.topLeft * scale & area.size * scale,
+    );
+    // The pixels along the edge of the text box show the surface.
+    final Map<int, int> edge = <int, int>{};
+    for (int y = 0; y < shown.height; y++) {
+      for (int x = 0; x < shown.width; x++) {
+        if (x < 6 || x >= shown.width - 6 || y < 6 || y >= shown.height - 6) {
+          edge.update(
+            shown.at(x, y),
+            (int count) => count + 1,
+            ifAbsent: () => 1,
+          );
+        }
+      }
+    }
+    final int behind = edge.entries
+        .reduce(
+          (MapEntry<int, int> a, MapEntry<int, int> b) =>
+              a.value >= b.value ? a : b,
+        )
+        .key;
+    final TextStyle style = label.text.style!;
+    final double painted = shown
+        .colors()
+        .map((int color) => a.contrastRatio(color, behind))
+        .reduce(math.max);
+    expect(
+      math.min(painted, a.contrastRatio(style.color!.toARGB32(), behind)),
+      greaterThanOrEqualTo(
+        style.fontFamily!.endsWith('ArcaneLucide') ? 3 : 4.5,
+      ),
+      reason: '$reason "${label.text.toPlainText()}"',
+    );
+  }
+}
+
+bool _disabled(Element element) {
+  bool found = false;
+  element.visitAncestorElements((Element parent) {
+    final Widget widget = parent.widget;
+    found = widget is Semantics && widget.properties.enabled == false;
+    return !found;
+  });
+  return found;
+}
+
 Future<void> checkAppearances(
   WidgetTester tester,
   a.ArcaneTheme theme,
@@ -19,6 +87,7 @@ Future<void> checkAppearances(
   a.Widget child,
 ) async {
   final services = a.PlatformServices();
+  // The default comes last and stays on screen for the geometry and image checks.
   for (final (mode, appearance) in [
     ('dark', theme.preferences(dark: true)),
     ('high contrast', theme.preferences(highContrast: true)),
@@ -43,11 +112,7 @@ Future<void> checkAppearances(
     final reason = '${theme.name} $mode $key';
     expect(scheme.surface, Color(appearance.colors.surface), reason: reason);
     expect(scheme.primary, Color(appearance.colors.accent), reason: reason);
-    await expectLater(
-      tester,
-      meetsGuideline(textContrastGuideline),
-      reason: reason,
-    );
+    await expectReadable(tester, key, reason);
   }
 }
 
@@ -117,7 +182,7 @@ void main() {
       expect(tester.element(find.text('dark')), same(element));
       expect(
         Theme.of(element).colorScheme.surface,
-        Color(a.Palette.dark.surface),
+        Color(a.ArcaneTheme.shadcn.darkColors.surface),
       );
     },
   );
@@ -125,14 +190,24 @@ void main() {
   testWidgets('progress uses legible defaults and honors explicit colors', (
     tester,
   ) async {
-    final theme = a.ArcaneTheme.presets.firstWhere(
-      (t) => t.name == 'Neubrutalism',
+    // High contrast keeps the generic meters.
+    const theme = a.ArcaneTheme(
+      'Plain',
+      columns: a.ArcaneTheme.grid,
+      highContrastColors: a.Palette(
+        0xfffff1cc,
+        0xffffffff,
+        0xff101010,
+        0xff494949,
+        0xffffcf39,
+        0xff101010,
+      ),
     );
     await tester.pumpWidget(
       ArcaneApp(
         services: a.PlatformServices(),
         child: a.Theme(
-          data: theme.preferences(reduceMotion: true),
+          data: theme.preferences(reduceMotion: true, highContrast: true),
           child: const a.Collection(
             children: [
               a.ArcaneLoadingSpinner(),
@@ -154,25 +229,22 @@ void main() {
         ),
       ),
     );
-    final circles = tester
-        .widgetList<CircularProgressIndicator>(
-          find.byType(CircularProgressIndicator),
-        )
-        .toList();
-    final bars = tester
-        .widgetList<LinearProgressIndicator>(
-          find.byType(LinearProgressIndicator),
-        )
-        .toList();
-    for (final widgets in [circles, bars]) {
-      expect(widgets, hasLength(3));
-      for (final w in widgets.take(2)) {
-        expect(w.color, const Color(0xff887025));
-        expect(w.backgroundColor, const Color(0xffdbdbdb));
-      }
-      expect(widgets.last.color, const Color(0x80123456));
-      expect(widgets.last.backgroundColor, const Color(0xff776655));
-    }
+    const ink = Color(0xff887025), rail = Color(0xffdbdbdb);
+    const chosen = (Color(0x80123456), Color(0xff776655));
+    final spinner = tester.widget<MeterSpinner>(find.byType(MeterSpinner));
+    expect((spinner.arc!.ink, spinner.arc!.base), (ink, rail));
+    expect(
+      tester
+          .widgetList<RingGauge>(find.byType(RingGauge))
+          .map((w) => (w.color, w.track)),
+      [(ink, rail), chosen],
+    );
+    expect(
+      tester
+          .widgetList<LevelBar>(find.byType(LevelBar))
+          .map((w) => (w.color, w.track)),
+      [(ink, rail), (ink, rail), chosen],
+    );
   });
   testWidgets('host resolves type roles and themed decoration radii', (
     tester,
@@ -227,8 +299,7 @@ void main() {
 
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
-    // The default test font paints solid squares. Use the same SDK font
-    // fixtures for each family to isolate the theme from installed fonts.
+    await loadThemeFonts();
     final sdk = Platform.environment['FLUTTER_ROOT']!;
     final directory = '$sdk/bin/cache/artifacts/material_fonts';
     final icons = FontLoader('packages/arcane_ui_flutter/ArcaneLucide');
@@ -257,7 +328,7 @@ void main() {
       tester,
     ) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(375, 152);
+      tester.view.physicalSize = const Size(375, 264);
       addTearDown(tester.view.reset);
       const key = ValueKey('avatars');
       await checkAppearances(
@@ -390,7 +461,7 @@ void main() {
 
     testWidgets('${theme.name} feedback and field validation', (tester) async {
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(375, 400);
+      tester.view.physicalSize = const Size(375, 560);
       addTearDown(tester.view.reset);
       const key = ValueKey('feedback');
       await checkAppearances(
@@ -443,10 +514,13 @@ void main() {
           ),
         ),
       );
-      final center = tester.getCenter(find.text('Pending')).dy;
+      // Some families set badges in capitals.
+      Finder badge(String label) =>
+          find.textContaining(RegExp('^$label\$', caseSensitive: false));
+      final center = tester.getCenter(badge('Pending')).dy;
       for (final label in ['Approved', 'Draft']) {
         expect(
-          tester.getCenter(find.text(label)).dy,
+          tester.getCenter(badge(label)).dy,
           closeTo(center, 1),
           reason: 'The three badges should fit on one row at 375 pixels',
         );

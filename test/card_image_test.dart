@@ -1,6 +1,7 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:arcane_ui_flutter/src/card_image.dart';
+import 'package:arcane_ui_flutter/src/shaped_box.dart';
 import 'package:flutter/material.dart' as f;
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,6 +21,21 @@ a.CardImage photo(String? set, {String url = small, String? preview = hash}) =>
     );
 
 void main() {
+  testWidgets('an image keeps its own width in a column that stretches', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const ArcaneApp(
+        child: a.Column(
+          crossAxisAlignment: a.CrossAxisAlignment.stretch,
+          children: [a.Image(src: pixel, alt: 'Lake', width: 120, height: 60)],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(f.Image)), const f.Size(120, 60));
+  });
+
   testWidgets(
     'changing the fit keeps the image and fits its preview identically',
     (tester) async {
@@ -94,6 +110,23 @@ void main() {
     expect(routes.map((u) => u.path), ['/report', '/notes']);
   });
 
+  testWidgets('a picture keeps its own width in a stretching column', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ArcaneApp(
+        services: a.PlatformServices(),
+        child: a.Collection(
+          children: [
+            a.Image.network(pixel, alt: 'Lake', width: 130, height: 60),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(f.Image)), const f.Size(130, 60));
+  });
+
   testWidgets('network images retain a decoded source and handle replacement', (
     tester,
   ) async {
@@ -161,7 +194,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final card = find.byWidgetPredicate(
-        (w) => w is f.Material && w.color == const f.Color(0xff123456),
+        (w) => w is ShapedBox && w.color == const f.Color(0xff123456),
       );
       expect(tester.getSize(card), const f.Size(280, 120));
       await tester.tap(find.text('Review item'));
@@ -197,10 +230,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     final caption = find.text('Mountain lake');
-    final material = tester.widget<f.Material>(
-      find.ancestor(of: caption, matching: find.byType(f.Material)).first,
+    final card = tester.widget<ShapedBox>(
+      find.ancestor(of: caption, matching: find.byType(ShapedBox)).first,
     );
-    expect(material.clipBehavior, f.Clip.antiAlias);
+    expect(card.clip, f.Clip.antiAlias);
     final label = tester.getSemantics(caption).label;
     expect('Mountain lake'.allMatches(label), hasLength(1));
     expect(find.bySemanticsLabel(RegExp('Cover photo')), findsOneWidget);

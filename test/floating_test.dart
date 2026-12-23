@@ -196,7 +196,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Preview'));
       await tester.pumpAndSettle();
-      expect(events, ['enter', 'leave', 'press', 'action']);
+      expect(events, ['enter', 'leave', 'press', 'enter', 'action']);
       await render(true);
       final node = tester
           .widget<f.FilledButton>(find.byType(f.FilledButton))
@@ -213,4 +213,117 @@ void main() {
       expect(events.last, 'blur');
     },
   );
+
+  group('a finger and the keyboard reach', () {
+    final List<String> log = <String>[];
+    final Map<String, a.Widget> surfaces = <String, a.Widget>{
+      'a tooltip on a button': a.ArcaneTooltip(
+        text: 'Eighteen chapters',
+        child: a.Button(label: 'Walden', onPressed: () => log.add('open')),
+      ),
+      'a short tooltip': a.Tooltip(
+        message: 'Eighteen chapters',
+        child: a.Button(label: 'Walden', onPressed: () => log.add('open')),
+      ),
+      'a tooltip on words': const a.Tooltip(
+        message: 'Eighteen chapters',
+        child: a.Text('Walden'),
+      ),
+      'a hover card': const a.ArcaneHoverCard.hovercard(
+        trigger: a.Text('Walden'),
+        content: a.Text('Eighteen chapters'),
+      ),
+    };
+    final Finder words = find.text('Eighteen chapters');
+
+    Future<void> show(WidgetTester tester, a.Widget surface) async {
+      log.clear();
+      await tester.pumpWidget(
+        ArcaneApp(
+          key: f.UniqueKey(),
+          services: a.PlatformServices(),
+          child: a.Screen(
+            child: a.Collection(
+              children: <a.Widget>[
+                surface,
+                a.Button(label: 'Next', onPressed: () {}),
+                const a.SizedBox(height: 1200),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> settle(WidgetTester tester) async {
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+    }
+
+    for (final MapEntry<String, a.Widget>(key: String name, value: a.Widget w)
+        in surfaces.entries) {
+      testWidgets(name, (WidgetTester tester) async {
+        await show(tester, w);
+        await tester.tap(find.text('Walden'));
+        await settle(tester);
+        expect(words, findsOneWidget);
+        if (name.endsWith('button')) expect(log, <String>['open']);
+        await tester.tap(find.text('Walden'));
+        await settle(tester);
+        expect(words, findsNothing);
+        await tester.tap(find.text('Walden'));
+        await settle(tester);
+        expect(words, findsOneWidget);
+        await tester.tapAt(const f.Offset(300, 500));
+        await settle(tester);
+        expect(words, findsNothing);
+
+        await tester.drag(find.text('Walden'), const f.Offset(0, -60));
+        await settle(tester);
+        expect(words, findsNothing);
+
+        await show(tester, w);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await settle(tester);
+        expect(words, findsOneWidget);
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await settle(tester);
+        expect(words, findsNothing);
+      });
+    }
+
+    testWidgets('the name of a collapsed sidebar item', (
+      WidgetTester tester,
+    ) async {
+      final a.Widget item = a.NavigationAction(
+        tooltip: 'Eighteen chapters',
+        button: a.Button(label: 'Walden', onPressed: () => log.add('open')),
+      );
+      await show(tester, item);
+      await tester.tap(find.text('Walden'));
+      await settle(tester);
+      expect(words, findsNothing);
+      expect(log, <String>['open']);
+      await tester.longPress(find.text('Walden'));
+      await settle(tester);
+      expect(words, findsOneWidget);
+      expect(log, <String>['open']);
+
+      await show(tester, item);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await settle(tester);
+      expect(words, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(log, <String>['open']);
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await settle(tester);
+      expect(words, findsNothing);
+      expect(
+        f.FocusManager.instance.primaryFocus!.context!
+            .findAncestorWidgetOfExactType<f.FilledButton>(),
+        tester.widget(find.widgetWithText(f.FilledButton, 'Next')),
+      );
+    });
+  });
 }

@@ -1,33 +1,19 @@
+import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:arcane_ui_flutter/src/box.dart';
-import 'package:arcane_ui_flutter/src/button_face.dart';
+import 'package:arcane_ui_flutter/src/cell_frame.dart';
+import 'package:arcane_ui_flutter/src/classic.dart';
+import 'package:arcane_ui_flutter/src/looks/comic_art.dart';
+import 'package:arcane_ui_flutter/src/studio.dart' show FineBox;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-// Seeded palettes assign identical foregrounds to both playback states.
-// Use the distinct inks from the light Ascii stylesheet here.
-class _PlaybackRoles extends Fake implements a.ThemePalette {
-  @override
-  final bool isDark = false;
-  @override
-  final int background = 0xfff7f5ef,
-      card = 0xfff7f5ef,
-      foreground = 0xff182031,
-      mutedForeground = 0xff595e68,
-      primary = 0xff006b80,
-      primaryForeground = 0xffffffff,
-      secondary = 0xfff7f5ef,
-      secondaryForeground = 0xff6941b8,
-      ring = 0xff006b80,
-      border = 0xff595e68,
-      success = 0xff147545,
-      destructive = 0xffb91c1c,
-      destructiveForeground = 0xffffffff;
-}
+import 'skins.dart' show wordBox;
 
 a.ArcaneTheme themeFor(a.ButtonStyleId style, {bool reduced = false}) =>
     a.ArcaneTheme(
@@ -45,6 +31,25 @@ Widget app(a.ArcaneTheme theme, a.Widget button) => ArcaneApp(
     child: a.Center(child: button),
   ),
 );
+
+/// The painted face inside the tap target of [button]. The frame around a
+/// primary Win95 button belongs to its height, not to its fill.
+Finder faceOf(Finder button) => find.descendant(
+  of: button,
+  matching: find.byWidgetPredicate(
+    (Widget w) => w is AnimatedContainer || w is ClassicButton,
+  ),
+);
+
+Color? fillOf(WidgetTester tester, Finder face) => switch (tester.widget(
+  face,
+)) {
+  ClassicButton(:final Color fill) => fill,
+  AnimatedContainer(decoration: InkBox(:final Color fill)) => fill,
+  AnimatedContainer(decoration: FineBox(:final Color? fill)) => fill,
+  AnimatedContainer(decoration: BoxDecoration(:final Color? color)) => color,
+  _ => null,
+};
 
 void main() {
   testWidgets(
@@ -167,9 +172,16 @@ void main() {
     },
   );
 
-  test('standard presets keep their existing ghost buttons', () {
+  test('standard presets carry a face for every button', () {
     for (final preset in a.ArcaneTheme.presets) {
-      expect(preset.buttonFace(a.ButtonVariant.ghost, a.ButtonSize.md), isNull);
+      for (final dark in [false, true]) {
+        final theme = preset.preferences(dark: dark);
+        for (final variant in a.ButtonVariant.values) {
+          for (final size in a.ButtonSize.values) {
+            expect(theme.buttonFace(variant, size), isNotNull);
+          }
+        }
+      }
     }
   });
 
@@ -179,11 +191,12 @@ void main() {
       const heights = {
         a.ButtonStyleId.ascii: 44.0,
         a.ButtonStyleId.minimalism: 36.0,
-        a.ButtonStyleId.win95: 44.0,
+        a.ButtonStyleId.win95: 28.0,
         a.ButtonStyleId.neon: 40.0,
         a.ButtonStyleId.shadcn: 36.0,
         a.ButtonStyleId.neucomic: 42.0,
-        a.ButtonStyleId.neubrutalism: 51.2,
+        a.ButtonStyleId.neubrutalism: 48.0,
+        a.ButtonStyleId.knowledgeBase: 38.0,
       };
       for (final entry in heights.entries) {
         final theme = themeFor(entry.key);
@@ -197,12 +210,9 @@ void main() {
         await tester.pumpAndSettle();
         final face = theme.buttonFace(a.ButtonVariant.ghost, a.ButtonSize.md)!;
         final button = find.byType(FilledButton);
-        final surface = find.descendant(
-          of: button,
-          matching: find.byType(AnimatedContainer),
-        );
+        final surface = faceOf(button);
         expect(tester.getSize(surface).height, closeTo(entry.value, .01));
-        final label = find.text(face.comic ? 'QUIET ACTION' : 'Quiet action');
+        final label = find.text('Quiet action');
         expect(
           DefaultTextStyle.of(tester.element(label)).style.fontFamily,
           face.font,
@@ -225,10 +235,7 @@ void main() {
           expect(find.text('['), findsOneWidget);
           expect(find.text(']'), findsOneWidget);
         }
-        final fill =
-            tester.widget<AnimatedContainer>(surface).decoration!
-                as BoxDecoration;
-        expect(fill.color, Color(face.hoverFill));
+        expect(fillOf(tester, surface), Color(face.hoverFill));
         await mouse.removePointer();
         await tester.tap(button);
         await tester.pumpAndSettle();
@@ -248,17 +255,23 @@ void main() {
       );
       await tester.pumpAndSettle();
       final button = find.byType(FilledButton);
-      final text = find.text(face.uppercase ? 'PRESS' : 'Press');
-      final surface = find.descendant(
-        of: button,
-        matching: find.byType(AnimatedContainer),
-      );
+      final text = find.text('Press');
+      final surface = faceOf(button);
       final target = tester.getRect(button);
       final bounds = tester.getRect(surface);
       final label = tester.getRect(text);
       final font = DefaultTextStyle.of(tester.element(text)).style;
       expect(target.height, greaterThanOrEqualTo(theme.targetSize));
-      expect(bounds.height, closeTo(face.classic ? 44 : face.height, .01));
+      expect(
+        bounds.height,
+        // Studio paints all that a finger can press.
+        closeTo(
+          face.studio
+              ? theme.targetSize
+              : face.height - (face.classic ? 2 * face.borderWidth : 0),
+          .01,
+        ),
+      );
       expect(tester.widget<FilledButton>(button).clipBehavior, Clip.none);
       expect(font.fontFamily, face.font);
       expect(font.fontSize, face.size);
@@ -269,10 +282,7 @@ void main() {
       );
       if (face.terminal) expect(find.text('→'), findsOneWidget);
 
-      BoxDecoration decoration() =>
-          tester.widget<AnimatedContainer>(surface).decoration!
-              as BoxDecoration;
-      expect(decoration().color, Color(face.fill));
+      expect(fillOf(tester, surface), Color(face.fill));
       Offset? shadow() => tester
           .widgetList<CustomPaint>(
             find.descendant(of: button, matching: find.byType(CustomPaint)),
@@ -291,21 +301,30 @@ void main() {
       await mouse.addPointer(location: Offset.zero);
       await mouse.moveTo(target.center);
       await tester.pumpAndSettle();
-      expect(decoration().color, Color(face.hoverFill));
+      expect(fillOf(tester, surface), Color(face.hoverFill));
       if (face.terminal) expect(find.text('»'), findsOneWidget);
-      if (face.brutal) expect(shadow(), const Offset(8, 8));
+      if (face.brutal) {
+        expect(
+          shadow(),
+          Offset(face.hoverShadowOffset, face.hoverShadowOffset),
+        );
+      }
       await mouse.down(target.center);
       await tester.pumpAndSettle();
       final delta = face.brutal
-          ? const Offset(2, 2)
+          ? Offset(face.shadowOffset, face.shadowOffset)
           : face.comic
-          ? const Offset(3, 3)
+          ? const Offset(1, 1)
+          : face.book
+          ? const Offset(0, 1)
           : Offset.zero;
       expect(tester.getRect(surface), bounds.shift(delta));
-      expect(tester.getRect(text), label.shift(delta));
+      // A Win95 label sinks with the bevel around it.
+      final Offset sunk = face.classic ? const Offset(1, 1) : delta;
+      expect(tester.getRect(text), label.shift(sunk));
       expect(tester.getRect(button), target);
       if (face.shadowOffset > 0) expect(shadow(), isNull);
-      if (face.terminal) expect(find.text('✓'), findsOneWidget);
+      if (face.terminal) expect(find.text('√'), findsOneWidget);
       await mouse.up();
       await mouse.removePointer();
       await tester.pumpAndSettle();
@@ -349,10 +368,11 @@ void main() {
     );
     await tester.pumpAndSettle();
     // A 36px face shares its extra touch space with the 16px gutter,
-    // the toolbar's 4px vertical padding or the panel's 8px padding.
+    // the toolbar's 4px vertical padding or the panel's 8px padding. The
+    // toolbar also draws a 1px frame.
     for (final (before, after, height) in [
       ('Group', 'Toolbar', 36 + 16),
-      ('Toolbar', 'Panel', 36 + 8 + 16),
+      ('Toolbar', 'Panel', 36 + 8 + 2 + 16),
       ('Panel', 'After', 36 + 16),
     ]) {
       final start = tester.getBottomLeft(find.text(before)).dy;
@@ -424,7 +444,7 @@ void main() {
       await tester.tapAt(target.topCenter + const Offset(0, 1));
       y = face.bottom + 8;
     }
-    expect(tester.getTopLeft(find.text('Below')).dy, closeTo(y + 8, .01));
+    expect(wordBox(tester, 'Below').top, closeTo(y + 8, .01));
     expect(taps, 3);
   });
 
@@ -466,26 +486,23 @@ void main() {
         );
         await tester.pumpAndSettle();
         final target = tester.getRect(find.byType(FilledButton));
-        final face = tester.getRect(
-          find.descendant(
-            of: find.byType(FilledButton),
-            matching: find.byType(AnimatedContainer),
-          ),
-        );
+        final face = tester.getRect(faceOf(find.byType(FilledButton)));
+        expect(face.top - wordBox(tester, 'Progress').bottom, closeTo(8, .01));
+        expect(wordBox(tester, 'Below').top - face.bottom, closeTo(16, .01));
         expect(
-          face.top - tester.getBottomLeft(find.text('Progress')).dy,
-          closeTo(8, .01),
+          target.height,
+          defaultTargetPlatform == TargetPlatform.macOS
+              ? face.height
+              : greaterThanOrEqualTo(theme.targetSize),
         );
-        expect(
-          tester.getTopLeft(find.text('Below')).dy - face.bottom,
-          closeTo(16, .01),
-        );
-        expect(target.height, greaterThanOrEqualTo(theme.targetSize));
         await tester.tapAt(target.bottomCenter - const Offset(0, 1));
       }
       expect(taps, 2);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    variant: const TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
   );
 
   testWidgets('progress action uses only the final gap for touch padding', (
@@ -534,7 +551,7 @@ void main() {
         ),
       );
       expect(
-        circle.top - tester.getBottomLeft(find.text('Progress')).dy,
+        circle.top - wordBox(tester, 'Progress').bottom,
         closeTo(gap, .01),
       );
       expect(face.top - circle.bottom, closeTo(gap, .01));
@@ -597,6 +614,61 @@ void main() {
       await tester.pump();
       expect(taps, 1);
     },
+  );
+
+  testWidgets(
+    'a second line of a label keeps off the edge',
+    (WidgetTester tester) async {
+      const String words = 'Move this book to another shelf now';
+      for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+        final a.ButtonFace face = theme.buttonFace(
+          a.ButtonVariant.primary,
+          a.ButtonSize.md,
+        )!;
+        for (final a.ArcaneGlyph? icon in <a.ArcaneGlyph?>[
+          null,
+          a.ArcaneIcon.check(size: a.IconSize.lg),
+        ]) {
+          Future<Rect> press(String label) async {
+            await tester.pumpWidget(
+              app(
+                theme,
+                a.SizedBox(
+                  width: 180,
+                  child: a.Button.primary(
+                    label: label,
+                    icon: icon,
+                    onPressed: () {},
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            return tester.getRect(find.byType(FilledButton));
+          }
+
+          final String reason = '${theme.name}, icon ${icon?.size.pixels}';
+          final double line = face.terminal
+              ? face.lineHeight
+              : math.max(face.lineHeight, icon?.size.pixels ?? 0);
+          // One pixel of slack keeps a single line at the height of its theme.
+          final double room = (face.height - line) / 2 - 1;
+          final Rect button = await press(words);
+          final Rect text = wordBox(tester, words);
+          expect(text.height, greaterThan(line), reason: reason);
+          expect(text.top - button.top, closeTo(room, 1), reason: reason);
+          expect(button.bottom - text.bottom, closeTo(room, 1), reason: reason);
+          if (defaultTargetPlatform == TargetPlatform.macOS &&
+              (icon == null || !face.terminal)) {
+            expect((await press('Move')).height, face.height, reason: reason);
+          }
+        }
+      }
+    },
+    variant: const TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
   );
 
   testWidgets('adding a wrapped action preserves keyboard focus', (
@@ -679,13 +751,9 @@ void main() {
   testWidgets('Ascii playback keeps paused brackets and label ink at rest', (
     tester,
   ) async {
-    final colors = a.Palette.fromThemePalette(_PlaybackRoles());
-    final theme = a.ArcaneTheme(
-      'Ascii',
-      columns: const a.Adaptive(compact: 1),
-      colors: colors,
-      controls: const a.ControlConfig(buttonStyle: a.ButtonStyleId.ascii),
-    );
+    // A seeded palette gives both playback states the same ink.
+    final theme = a.ArcaneTheme.ascii.preferences(dark: false);
+    final colors = theme.colors;
     final target = find.byType(FilledButton);
     for (final (label, paused, disabled) in [
       ('Pause', false, false),
@@ -740,24 +808,61 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    TerminalFrame frame() => tester
+    CellFrame frame() => tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((paint) => paint.foregroundPainter)
-        .whereType<TerminalFrame>()
-        .single;
+        .whereType<CellFramePainter>()
+        .single
+        .frame;
     final rest = frame();
-    expect(rest.hover, isFalse);
+    expect((rest.corner, rest.rule), (CellCorner.plus, CellRule.single));
     final touch = await tester.startGesture(tester.getCenter(find.text('Go')));
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
-    expect(frame().hover, isTrue);
-    expect(find.text('✓'), findsOneWidget);
+    expect(frame().rule, CellRule.twin);
+    expect(find.text('√'), findsOneWidget);
     await touch.cancel();
     await tester.pumpAndSettle();
     expect(taps, 0);
-    expect(frame().hover, isFalse);
-    expect(frame().ink, rest.ink);
+    expect(frame(), rest);
     expect(find.text('→'), findsOneWidget);
+  });
+
+  testWidgets('a Minimalism trigger turns over while its menu is open', (
+    tester,
+  ) async {
+    const a.ArcaneTheme theme = a.ArcaneTheme.minimalism;
+    await tester.pumpWidget(
+      app(
+        theme,
+        a.ArcaneDropdownMenu(
+          trigger: a.Button(
+            label: 'Shelf options',
+            variant: a.ButtonVariant.ghost,
+            onPressed: () {},
+          ),
+          items: <a.ArcaneMenuItem>[
+            a.MenuItemAction(label: 'Sort', onSelect: () {}),
+          ],
+        ),
+      ),
+    );
+    final Finder trigger = find.widgetWithText(FilledButton, 'Shelf options');
+    Color ink() =>
+        DefaultTextStyle.of(tester.element(find.text('Shelf options')))
+            .style
+            .color!;
+    expect(ink(), Color(theme.colors.ink));
+    await tester.tap(trigger);
+    await tester.pumpAndSettle();
+    expect(find.text('Sort'), findsOneWidget);
+    expect(fillOf(tester, faceOf(trigger)), Color(theme.colors.ink));
+    expect(ink(), Color(theme.colors.surface));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Sort'), findsNothing);
+    expect(fillOf(tester, faceOf(trigger))!.a, 0);
+    expect(ink(), Color(theme.colors.ink));
   });
 
   testWidgets(
@@ -786,12 +891,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final rect = tester.getRect(find.text('MOVE'));
+      final rect = tester.getRect(find.text('Move'));
       final gesture = await tester.startGesture(rect.center);
       await tester.pumpAndSettle();
-      expect(tester.getRect(find.text('MOVE')), rect);
+      expect(tester.getRect(find.text('Move')), rect);
       await gesture.up();
-      await tester.tap(find.text('LOCKED'));
+      await tester.tap(find.text('Locked'));
       expect(
         tester.widget<Text>(find.text('Shorten')).overflow,
         TextOverflow.ellipsis,

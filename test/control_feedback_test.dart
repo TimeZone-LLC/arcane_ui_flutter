@@ -188,11 +188,7 @@ void main() {
                 .first;
             final bounds = tester.getRect(target);
             final rest = tester.getRect(text);
-            final delta = reduced
-                ? Offset.zero
-                : label == 'Documentation'
-                ? const Offset(2, 2)
-                : const Offset(3, 3);
+            final delta = reduced ? Offset.zero : const Offset(1, 1);
             // Both release and cancellation must restore the resting position.
             for (final cancel in [false, true]) {
               final pointer = await tester.startGesture(
@@ -268,7 +264,8 @@ void main() {
       final boundary = tester.renderObject<RenderRepaintBoundary>(
         find.byKey(key),
       );
-      // Sample from the edge toward the middle of the transparent area.
+      // Sample across the edge, from the page toward the middle of the
+      // transparent area. An outline may lie on either side of it.
       Future<List<int>> gutter() async {
         await tester.pumpAndSettle();
         return (await tester.runAsync(() async {
@@ -280,7 +277,7 @@ void main() {
             final end =
                 bounds.center.dy.floor() * image.width + bounds.right.floor();
             return [
-              for (var x = 1; x <= 12; x++) bytes.getUint32((end - x) * 4),
+              for (var x = -8; x <= 12; x++) bytes.getUint32((end - x) * 4),
             ];
           } finally {
             image.dispose();
@@ -296,7 +293,14 @@ void main() {
       expect(tester.getRect(title), rest.shift(const Offset(-1, -1)));
       await mouse.down(bounds.center);
       expect(await gutter(), idle);
-      expect(tester.getRect(title), rest.shift(const Offset(2, 2)));
+      expect(
+        tester.getRect(title),
+        rest.shift(
+          theme == a.ArcaneTheme.neuComic
+              ? const Offset(1, 1)
+              : const Offset(2, 2),
+        ),
+      );
       expect(tester.getRect(target), bounds);
       await mouse.up();
       await mouse.removePointer();
@@ -332,12 +336,15 @@ void main() {
                       variant: a.CardVariant.ghost,
                       padding: a.EdgeInsets.zero,
                       onTap: () => log.add('Card'),
-                      child: const a.Container(
+                      child: a.Container(
                         width: 112,
                         height: 48,
                         alignment: a.Alignment.center,
-                        color: a.Color(0xff987654),
-                        child: a.Text('Card'),
+                        // Studio changes the paper of the card itself.
+                        color: theme == a.ArcaneTheme.studio
+                            ? null
+                            : const a.Color(0xff987654),
+                        child: const a.Text('Card'),
                       ),
                     ),
                     const a.Button(label: 'Disabled', disabled: true),
@@ -395,12 +402,19 @@ void main() {
                 (bounds.center.dy.floor() * 280 + bounds.left.floor() + 12) * 4;
             final opacity = switch (theme.surfaceStyle) {
               a.SurfaceStyle.outlined => .9,
-              a.SurfaceStyle.glow => .88,
               _ => null,
             };
             for (var channel = 0; channel < 3; channel++) {
               final value = idle[at + channel];
-              if (theme.surfaceStyle == a.SurfaceStyle.plain) {
+              final int ink = (theme.colors.ink >> (16 - channel * 8)) & 0xff;
+              if (theme.controls.buttonStyle == a.ButtonStyleId.shadcn) {
+                expect(held[at + channel], closeTo(value * .93 + ink * .07, 2));
+              } else if (theme.controls.buttonStyle == a.ButtonStyleId.studio) {
+                expect(
+                  held[at + channel],
+                  closeTo(hover[at + channel] * .94 + ink * .06, 2),
+                );
+              } else if (theme.surfaceStyle == a.SurfaceStyle.plain) {
                 expect(held[at + channel], closeTo(value * .92, 1));
               } else if (opacity != null) {
                 final background = idle[at + channel - 16 * 4];

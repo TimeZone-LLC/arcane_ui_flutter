@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   for (final range in [false, true]) {
     testWidgets(
-      '${range ? "Range" : "Primitive"} slider holds use field feedback without Material shadows',
+      '${range ? "Range" : "Primitive"} slider draws its own thumb while held',
       (tester) async {
         final changes = <double>[];
         await tester.pumpWidget(
@@ -38,41 +38,37 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final track = find.byType(range ? f.RangeSlider : f.Slider);
-        final thumb = range ? find.bySemanticsIdentifier('cost-min') : track;
-        final decoration = find
-            .ancestor(of: track, matching: find.byType(f.CustomPaint))
-            .first;
-        f.CustomPainter? fieldPaint() =>
-            tester.widget<f.CustomPaint>(decoration).painter;
-        expect(fieldPaint(), isNull);
-        final hold = await tester.startGesture(tester.getCenter(thumb));
+        final resting = range ? 2 : 1;
+        final control = find.byType(range ? f.RangeSlider : f.Slider);
+        expect(
+          tester
+              .widget<f.Opacity>(
+                find
+                    .ancestor(of: control, matching: find.byType(f.Opacity))
+                    .first,
+              )
+              .opacity,
+          0,
+        );
+        expect(find.text('[◆]'), findsNWidgets(resting));
+        final center = tester.getCenter(find.text('[◆]').first);
+        final hold = await tester.startGesture(center);
         await tester.pump(const Duration(milliseconds: 800));
-        expect(fieldPaint(), isNotNull);
-        final theme = f.SliderTheme.of(tester.element(track));
-        expect(theme.overlayColor, f.Colors.transparent);
-        if (range) {
-          final shape = theme.rangeThumbShape! as f.RoundRangeSliderThumbShape;
-          expect(shape.elevation, 0);
-          expect(shape.pressedElevation, 0);
-        } else {
-          final shape = theme.thumbShape! as f.RoundSliderThumbShape;
-          expect(shape.elevation, 0);
-          expect(shape.pressedElevation, 0);
-        }
+        expect(find.text('>◆<'), findsOneWidget);
+        expect(find.text('[◆]'), findsNWidgets(resting - 1));
         await hold.moveBy(const f.Offset(36, 0));
         await tester.pump();
-        expect(fieldPaint(), isNotNull, reason: 'dragging keeps the hold');
+        expect(find.text('>◆<'), findsOneWidget, reason: 'dragging keeps it');
         await hold.up();
         await tester.pumpAndSettle();
         expect(changes.last, greaterThan(range ? 25 : .5));
-        expect(fieldPaint(), isNull);
-        final cancelled = await tester.startGesture(tester.getCenter(thumb));
+        expect(find.text('[◆]'), findsNWidgets(resting));
+        final cancelled = await tester.startGesture(center);
         await tester.pump(const Duration(milliseconds: 200));
-        expect(fieldPaint(), isNotNull);
+        expect(find.text('>◆<'), findsOneWidget);
         await cancelled.cancel();
         await tester.pumpAndSettle();
-        expect(fieldPaint(), isNull);
+        expect(find.text('[◆]'), findsNWidgets(resting));
       },
     );
   }

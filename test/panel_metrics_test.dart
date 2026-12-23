@@ -1,5 +1,7 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui/comic_face.dart';
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/looks/comic_art.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -20,7 +22,7 @@ void main() {
         ),
       );
 
-  testWidgets('NeuComic media and calendar use the same panel radius', (
+  testWidgets('NeuComic media keeps the corners of an ink frame', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -31,18 +33,18 @@ void main() {
         ),
       ),
     );
-    final media = tester.widget<AspectRatio>(find.byType(AspectRatio));
-    final radius = BorderRadius.circular(3);
-    expect((media.child as ClipRRect).borderRadius, radius);
-    final frame = tester
-        .widgetList<Container>(
-          find.ancestor(
-            of: find.text('April 2026'),
-            matching: find.byType(Container),
-          ),
-        )
-        .firstWhere((c) => c.padding == const EdgeInsets.all(12));
-    expect((frame.decoration as BoxDecoration).borderRadius, radius);
+    expect(find.byType(ClipRRect), findsNothing);
+    final List<InkBox> frames = <InkBox>[
+      for (final Container box in tester.widgetList<Container>(
+        find.ancestor(
+          of: find.text('April 2026'),
+          matching: find.byType(Container),
+        ),
+      ))
+        if (box.decoration case final InkBox ink) ink,
+    ];
+    expect(frames.single.edge, ComicEdge.panel);
+    expect(frames.single.weight, 3);
   });
 
   testWidgets('NeuBrutalism split panes use the card shadow in each mode', (
@@ -69,10 +71,7 @@ void main() {
           .map((c) => c.decoration)
           .whereType<BoxDecoration>()
           .singleWhere((box) => box.boxShadow?.isNotEmpty == true);
-      expect(
-        decoration.boxShadow!.single.offset,
-        dark ? const Offset(3, 3) : const Offset(5, 5),
-      );
+      expect(decoration.boxShadow!.single.offset, const Offset(5, 5));
     }
   });
 }

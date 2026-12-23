@@ -17,10 +17,114 @@ dependencies:
   connectivity_plus: ^7.0.0
   flutter_secure_storage: ^10.0.0
 flutter:
+  licenses:
+    - lib/fonts/NOTICES.txt
   fonts:
     - family: ArcaneLucide
       fonts:
         - asset: lib/fonts/lucide.ttf
+    - family: ArcaneCells
+      fonts:
+        - asset: lib/fonts/ArcaneCells-400.ttf
+    - family: ArcaneMono
+      fonts:
+        - asset: lib/fonts/ArcaneMono-400.ttf
+    - family: ArcanePixel
+      fonts:
+        - asset: lib/fonts/ArcanePixel-400.ttf
+          weight: 400
+        - asset: lib/fonts/ArcanePixel-400Italic.ttf
+          weight: 400
+          style: italic
+        - asset: lib/fonts/ArcanePixel-700.ttf
+          weight: 700
+    - family: ArcanePixelMono
+      fonts:
+        - asset: lib/fonts/ArcanePixelMono-400.ttf
+          weight: 400
+        - asset: lib/fonts/ArcanePixelMono-700.ttf
+          weight: 700
+    - family: ArcanePixelTitle
+      fonts:
+        - asset: lib/fonts/ArcanePixelTitle-700.ttf
+          weight: 700
+    - family: ArcaneSymbols
+      fonts:
+        - asset: lib/fonts/ArcaneSymbols-400.ttf
+    - family: ArcaneComic
+      fonts:
+        - asset: lib/fonts/ArcaneComic-700.ttf
+          weight: 700
+    - family: Bangers
+      fonts:
+        - asset: lib/fonts/Bangers-400.ttf
+    - family: Hack
+      fonts:
+        - asset: lib/fonts/Hack-Regular.ttf
+        - asset: lib/fonts/Hack-Italic.ttf
+          style: italic
+        - asset: lib/fonts/Hack-Bold.ttf
+          weight: 700
+        - asset: lib/fonts/Hack-BoldItalic.ttf
+          weight: 700
+          style: italic
+    - family: Hanken Grotesk
+      fonts:
+        - asset: lib/fonts/HankenGrotesk-400.ttf
+          weight: 400
+        - asset: lib/fonts/HankenGrotesk-500.ttf
+          weight: 500
+        - asset: lib/fonts/HankenGrotesk-600.ttf
+          weight: 600
+        - asset: lib/fonts/HankenGrotesk-700.ttf
+          weight: 700
+    - family: Inter
+      fonts:
+        - asset: lib/fonts/Inter-400.ttf
+          weight: 400
+        - asset: lib/fonts/Inter-500.ttf
+          weight: 500
+        - asset: lib/fonts/Inter-600.ttf
+          weight: 600
+        - asset: lib/fonts/Inter-700.ttf
+          weight: 700
+    - family: Source Serif 4
+      fonts:
+        - asset: lib/fonts/SourceSerif4-400.ttf
+          weight: 400
+        - asset: lib/fonts/SourceSerif4-400Italic.ttf
+          weight: 400
+          style: italic
+        - asset: lib/fonts/SourceSerif4-600.ttf
+          weight: 600
+        - asset: lib/fonts/SourceSerif4-700.ttf
+          weight: 700
+    - family: Source Serif 4 Display
+      fonts:
+        - asset: lib/fonts/SourceSerif4Display-400.ttf
+          weight: 400
+    - family: Space Grotesk
+      fonts:
+        - asset: lib/fonts/SpaceGrotesk-400.ttf
+          weight: 400
+        - asset: lib/fonts/SpaceGrotesk-500.ttf
+          weight: 500
+        - asset: lib/fonts/SpaceGrotesk-600.ttf
+          weight: 600
+        - asset: lib/fonts/SpaceGrotesk-700.ttf
+          weight: 700
+    - family: Space Mono
+      fonts:
+        - asset: lib/fonts/SpaceMono-400.ttf
+          weight: 400
+        - asset: lib/fonts/SpaceMono-700.ttf
+          weight: 700
+    - family: Syne
+      fonts:
+        - asset: lib/fonts/Syne-700.ttf
+          weight: 700
+        - asset: lib/fonts/Syne-800.ttf
+          weight: 800
 dev_dependencies:
   flutter_test: {sdk: flutter}
   lints: ^6.1.0

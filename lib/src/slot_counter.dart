@@ -48,8 +48,9 @@ class _CounterState extends State<NativeSlotCounter>
         excludeSemantics: true,
         child: ValueListenableBuilder<int>(
           valueListenable: value,
-          builder: (context, sample, child) =>
-              widget.render(counter.display(moving ? sample : motion.settled)),
+          builder: (context, sample, child) => widget.render(
+            counter.display(moving ? sample : motion.settled, widget.theme),
+          ),
         ),
       ),
     );

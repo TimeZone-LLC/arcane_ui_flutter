@@ -8,6 +8,8 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'theme_fonts.dart';
+
 void main() {
   testWidgets(
     'minimalism datum and final text fit 320 at double size in all themes',
@@ -438,5 +440,64 @@ void main() {
     await tester.ensureVisible(text);
     await tester.pump();
     expect(opacity(), 1);
+  });
+
+  testWidgets('the words of a datum keep to the pixels of their typeface', (
+    WidgetTester tester,
+  ) async {
+    for (final a.ArcaneTheme theme in <a.ArcaneTheme>[
+      a.ArcaneTheme.win95,
+      a.ArcaneTheme.minimalism,
+    ]) {
+      await tester.pumpWidget(
+        ArcaneApp(
+          child: a.Theme(
+            key: a.ValueKey<String>(theme.name),
+            data: theme.preferences(reduceMotion: true),
+            child: const a.MinimalismDatum(label: 'Chapters', value: '18'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final RenderParagraph words = tester.renderObject<RenderParagraph>(
+        find.descendant(
+          of: find.text('CHAPTERS'),
+          matching: find.byType(f.RichText),
+        ),
+      );
+      expect(
+        words.text.style!.fontSize,
+        theme == a.ArcaneTheme.win95 ? 14 : 10,
+        reason: theme.name,
+      );
+    }
+  });
+
+  testWidgets('a datum in half a phone keeps its words whole', (
+    WidgetTester tester,
+  ) async {
+    await tester.runAsync(loadThemeFonts);
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      await tester.pumpWidget(
+        ArcaneApp(
+          child: a.Theme(
+            key: a.ValueKey<String>(theme.name),
+            data: theme.preferences(reduceMotion: true),
+            child: const a.Center(
+              child: a.SizedBox(
+                width: 167,
+                child: a.MinimalismDatum(label: 'Chapters', value: '18'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSize(find.text('CHAPTERS')).height,
+        tester.getSize(find.text('18')).height,
+        reason: theme.name,
+      );
+    }
   });
 }

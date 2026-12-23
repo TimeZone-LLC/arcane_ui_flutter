@@ -8,6 +8,10 @@ Wrap a shared widget in `ArcaneApp(child: screen)` and pass it to Flutter’s `r
 
 The generated iOS runner checks the rear camera through a Flutter method channel before showing the picker. Custom hosts can pass an asynchronous `cameraAvailable` callback to `nativeServices`. Return false when the device lacks a camera. Capture then returns `ServiceStatus.unavailable`. A dismissed picker returns `ServiceStatus.cancelled`. The adapter requests the image without full metadata.
 
+### Fonts
+
+The adapter ships the faces of its themes: Inter, Hanken Grotesk, Space Grotesk, Space Mono, Source Serif 4, Source Serif 4 Display, Syne, Bangers, Hack, ArcaneComic, ArcaneMono, ArcanePixel, ArcanePixelMono, ArcanePixelTitle, ArcaneCells and ArcaneSymbols. A host does not have to set up fonts. A family that the host registers under the same name replaces the bundled copy. `lib/fonts/NOTICES.txt` holds the licenses, and Flutter lists them on the license page of the app.
+
 ### Protected storage
 
 Use `Operation.secureRead`, `Operation.secureWrite` and `Operation.secureDelete` for individual entries. A locked keyring or missing Apple entitlement returns `ServiceStatus.unavailable`. Only a successful read with a null value indicates an absent entry.

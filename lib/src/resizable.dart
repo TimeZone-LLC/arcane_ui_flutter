@@ -1,7 +1,18 @@
 import 'dart:math' as math;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui/comic_face.dart';
 import 'package:arcane_ui/resize_face.dart';
+import 'package:arcane_ui_flutter/src/cell_frame.dart';
+import 'package:arcane_ui_flutter/src/classic.dart';
+import 'package:arcane_ui_flutter/src/control_feedback.dart'
+    show FocusRing, focusInk, keyboardInUse;
+import 'package:arcane_ui_flutter/src/fonts.dart';
+import 'package:arcane_ui_flutter/src/look.dart' show coarsePointer;
+import 'package:arcane_ui_flutter/src/looks/comic_art.dart';
+import 'package:arcane_ui_flutter/src/paper.dart';
+import 'package:arcane_ui_flutter/src/pixels.dart';
+import 'package:arcane_ui_flutter/src/rules.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -11,11 +22,14 @@ Widget nativeResizable(
   a.ArcaneTheme theme,
 ) {
   final face = ResizeFace.resolve(theme);
+  final ComicDecoration? panel = comicPanel(theme);
   final across = layout.horizontal;
   final count = layout.sizes.length;
   return Container(
     height: layout.config.height,
-    decoration: face != null && face.bold
+    decoration: panel != null
+        ? InkBox.of(panel)
+        : face != null && face.brutal
         ? BoxDecoration(
             color: Color(face.colors.card),
             border: Border.all(width: face.frame, color: Color(face.edge)),
@@ -38,7 +52,10 @@ Widget nativeResizable(
           face?.width(layout.config) ?? layout.extent,
           available / count,
         );
-        final target = math.min(layout.extent, available);
+        final target = math.min(
+          (coarsePointer(context) ? null : face?.target) ?? layout.extent,
+          available,
+        );
         final content = available - handle * (count - 1);
         final sized = face?.sizedPane(layout.config);
         final space = sized == null ? content : available;
@@ -65,7 +82,7 @@ Widget nativeResizable(
               bottom: across ? 0 : null,
               width: across ? target : null,
               height: across ? null : target,
-              child: _Divider(layout, i, target, space, face, handle),
+              child: _Divider(layout, i, target, space, face, handle, theme),
             ),
           );
           offset += handle;
@@ -117,6 +134,7 @@ class _Divider extends StatefulWidget {
   final double extent, space;
   final ResizeFace? face;
   final double handle;
+  final a.ArcaneTheme theme;
   const _Divider(
     this.layout,
     this.index,
@@ -124,13 +142,14 @@ class _Divider extends StatefulWidget {
     this.space,
     this.face,
     this.handle,
+    this.theme,
   );
   @override
   State<_Divider> createState() => _DividerState();
 }
 
 class _DividerState extends State<_Divider> {
-  bool focused = false;
+  bool focused = false, hovered = false, held = false;
   @override
   Widget build(BuildContext context) {
     final layout = widget.layout;
@@ -141,7 +160,7 @@ class _DividerState extends State<_Divider> {
     final rtl = Directionality.of(context) == TextDirection.rtl;
     final (low, high) = layout.limits(i);
     final value = layout.sizes[i];
-    final colors = Theme.of(context).colorScheme;
+    final colors = widget.theme.colors;
     void drag(DragUpdateDetails details) {
       if (widget.space <= 0) return;
       layout.resize(
@@ -185,32 +204,53 @@ class _DividerState extends State<_Divider> {
           cursor: across
               ? SystemMouseCursors.resizeColumn
               : SystemMouseCursors.resizeRow,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onDoubleTap: toggle,
-            onHorizontalDragUpdate: across ? drag : null,
-            onVerticalDragUpdate: across ? null : drag,
-            child: Container(
-              width: across ? widget.extent : null,
-              height: across ? null : widget.extent,
-              decoration: BoxDecoration(
-                border: focused
-                    ? Border.all(color: colors.primary, width: 2)
-                    : null,
+          onEnter: (_) => setState(() => hovered = true),
+          onExit: (_) => setState(() => hovered = false),
+          child: Listener(
+            onPointerDown: (_) => setState(() => held = true),
+            onPointerUp: (_) => setState(() => held = false),
+            onPointerCancel: (_) => setState(() => held = false),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onDoubleTap: toggle,
+              onHorizontalDragUpdate: across ? drag : null,
+              onVerticalDragUpdate: across ? null : drag,
+              child: CustomPaint(
+                foregroundPainter:
+                    !focused || !keyboardInUse || face?.studio == true
+                    ? null
+                    : face != null && face.classic
+                    ? DottedFocus(Color(face.palette.foreground))
+                    : FocusRing.inside(
+                        widget.theme,
+                        focusInk(colors, Color(colors.background)),
+                      ),
+                child: Container(
+                  width: across ? widget.extent : null,
+                  height: across ? null : widget.extent,
+                  alignment: across
+                      ? AlignmentDirectional(alignment, 0)
+                      : Alignment(0, alignment),
+                  child: face != null
+                      ? _grip(
+                          face,
+                          across,
+                          layout.config.showGrip,
+                          widget.handle,
+                          hovered:
+                              hovered || face.neon && focused && keyboardInUse,
+                          held: held,
+                          ringed: focused && keyboardInUse,
+                        )
+                      : _plainGrip(
+                          widget.theme,
+                          across,
+                          layout.config.handleSize,
+                          layout.config.showGrip,
+                        ),
+                ),
               ),
-              alignment: across
-                  ? AlignmentDirectional(alignment, 0)
-                  : Alignment(0, alignment),
-              child: face != null
-                  ? _grip(face, across, layout.config.showGrip, widget.handle)
-                  : Container(
-                      width: across ? layout.config.handleSize : 36,
-                      height: across ? 36 : layout.config.handleSize,
-                      color: layout.config.showGrip
-                          ? colors.onSurface
-                          : colors.outline,
-                    ),
             ),
           ),
         ),
@@ -219,20 +259,124 @@ class _DividerState extends State<_Divider> {
   }
 }
 
-Widget _grip(ResizeFace face, bool across, bool show, double width) {
-  final side = BorderSide(color: Color(face.outline), width: face.leadingEdge);
-  final direction = across ? Axis.vertical : Axis.horizontal;
-  Widget dots() => Flex(
-    direction: direction,
+/// Themes without a face get a rule with a thicker stretch to hold.
+Widget _plainGrip(a.ArcaneTheme theme, bool across, double width, bool show) =>
+    Stack(
+      alignment: Alignment.center,
+      children: [
+        Container(
+          width: across ? 1 : double.infinity,
+          height: across ? double.infinity : 1,
+          color: Color(theme.borderColor),
+        ),
+        if (show)
+          Container(
+            width: across ? width : 36,
+            height: across ? 36 : width,
+            color: Color(theme.colors.ink),
+          ),
+      ],
+    );
+
+/// The line between two Studio panes. The keyboard makes it [reach] past both
+/// of its sides.
+class _SplitLine extends CustomPainter {
+  const _SplitLine(this.ink, {required this.across, required this.reach});
+  final Color ink;
+  final bool across;
+  final double reach;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    Rect.fromLTRB(
+      across ? -reach : 0,
+      across ? 0 : -reach,
+      size.width + (across ? reach : 0),
+      size.height + (across ? 0 : reach),
+    ),
+    Paint()
+      ..color = ink
+      ..isAntiAlias = false,
+  );
+
+  @override
+  bool shouldRepaint(_SplitLine old) =>
+      ink != old.ink || across != old.across || reach != old.reach;
+}
+
+Widget _grip(
+  ResizeFace face,
+  bool across,
+  bool show,
+  double width, {
+  required bool hovered,
+  required bool held,
+  required bool ringed,
+}) {
+  if (face.studio) {
+    final a.ThemePalette p = face.colors;
+    return CustomPaint(
+      size: across
+          ? Size(width, double.infinity)
+          : Size(double.infinity, width),
+      painter: _SplitLine(
+        Color(
+          held || ringed
+              ? p.ring
+              : hovered
+              ? p.mutedForeground
+              : face.track,
+        ),
+        across: across,
+        reach: ringed ? 1 : 0,
+      ),
+    );
+  }
+  if (face.ticked) {
+    // Three strokes cross the hairline between the panes.
+    return SizedBox(
+      width: across ? width : double.infinity,
+      height: across ? double.infinity : width,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: across ? 1 : double.infinity,
+            height: across ? double.infinity : 1,
+            decoration: PixelBlock(Color(face.edge)),
+          ),
+          if (show)
+            TickGrip(
+              Color(face.tick),
+              depth: face.breadth,
+              axis: across ? Axis.vertical : Axis.horizontal,
+            ),
+        ],
+      ),
+    );
+  }
+  // The gutter of a book takes the ink of its rules while it is dragged.
+  final bool lit = hovered || held;
+  final bool inked = face.book && held;
+  final Color ink = Color(face.colors.ring);
+  final Color paper = Color(face.colors.background);
+  final Color line = lit && (face.book || face.neon)
+      ? ink
+      : Color(face.outline);
+  final BorderSide side = face.gutterEdge > 0
+      ? BorderSide(color: line, width: face.gutterEdge)
+      : BorderSide.none;
+  final Widget dots = Flex(
+    direction: across ? Axis.vertical : Axis.horizontal,
     mainAxisSize: MainAxisSize.min,
     spacing: face.spacing,
     children: [
-      for (var i = 0; i < 3; i++)
+      for (int i = 0; i < 3; i++)
         Container(
           width: 2,
           height: 2,
           decoration: BoxDecoration(
-            color: Color(face.dot),
+            color: inked ? paper : Color(face.dot),
             shape: face.simple || face.neon
                 ? BoxShape.circle
                 : BoxShape.rectangle,
@@ -240,62 +384,75 @@ Widget _grip(ResizeFace face, bool across, bool show, double width) {
         ),
     ],
   );
-  return Container(
-    width: across ? width : double.infinity,
-    height: across ? double.infinity : width,
-    alignment: Alignment.center,
+  // The grip lies over the lines of its gutter.
+  final Widget bar = DecoratedBox(
     decoration: BoxDecoration(
-      color: Color(face.track(show)),
-      border: face.leadingEdge > 0
-          ? (across ? BorderDirectional(start: side) : Border(top: side))
-          : null,
+      color: inked
+          ? ink
+          : face.book && lit
+          ? paper
+          : Color(face.track),
+      border: across
+          ? BorderDirectional(start: side, end: side)
+          : Border(top: side, bottom: side),
     ),
-    child: !show
-        ? null
-        : FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Container(
-              width: across ? face.breadth : face.length,
-              height: across ? face.length : face.breadth,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Color(face.fill),
-                border: face.stroke == 0
-                    ? null
-                    : Border.all(
-                        color: Color(face.outline),
-                        width: face.stroke,
-                      ),
-                borderRadius: BorderRadius.circular(face.corner),
-                boxShadow: face.brutal
-                    ? [
-                        BoxShadow(
-                          color: Color(face.edge),
-                          offset: const Offset(2, 2),
-                        ),
-                      ]
-                    : null,
+    child: Container(
+      width: across ? width : double.infinity,
+      height: across ? double.infinity : width,
+      alignment: Alignment.center,
+      foregroundDecoration: face.classic
+          ? ShapeDecoration(
+              shape: PaperShape(
+                art: ClassicArt(face.palette, ClassicEdge.raised),
               ),
-              child: face.ascii
-                  ? Padding(
-                      padding: const EdgeInsetsDirectional.only(end: 2),
-                      child: ExcludeSemantics(
+            )
+          : null,
+      child: !show
+          ? null
+          : OverflowBox(
+              maxWidth: across ? face.breadth : null,
+              maxHeight: across ? null : face.breadth,
+              child: Container(
+                width: across ? face.breadth : face.length,
+                height: across ? face.length : face.breadth,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: face.book ? null : Color(face.fill),
+                  border: face.stroke == 0 || face.book
+                      ? null
+                      : Border.all(color: line, width: face.stroke),
+                  borderRadius: BorderRadius.circular(face.corner),
+                ),
+                child: face.ascii
+                    ? ExcludeSemantics(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
                             '⣿',
                             style: TextStyle(
                               fontFamily: 'ArcaneMono',
+                              fontFamilyFallback: faceFallback('ArcaneMono'),
                               height: 1,
                               fontSize: 16,
                               color: Color(face.dot),
                             ),
                           ),
                         ),
-                      ),
-                    )
-                  : dots(),
+                      )
+                    : dots,
+              ),
             ),
-          ),
+    ),
   );
+  return face.rail == 0
+      ? bar
+      : CustomPaint(
+          painter: CellRulePainter(
+            face.neon && lit ? ink : Color(face.edge),
+            weight: face.rail,
+            dash: face.ascii ? 7 : 0,
+            gap: face.ascii ? 3 : 0,
+          ),
+          child: bar,
+        );
 }

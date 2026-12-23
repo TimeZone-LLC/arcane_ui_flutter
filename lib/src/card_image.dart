@@ -1,4 +1,5 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui_flutter/src/floating.dart';
 import 'package:flutter/material.dart';
 
 /// Flutter cannot resolve a site-relative path. Skip such candidates when
@@ -70,7 +71,9 @@ String? nativeImageSource(a.CardImage image, double width, double pixelRatio) {
   )];
 }
 
-ImageProvider? _providerFor(String? source) {
+/// Provider of a web address or an embedded image. Keep the result, since
+/// embedded bytes are cached by identity.
+ImageProvider? nativeImageProvider(String? source) {
   if (source == null || !_supported(source)) return null;
   if (!source.toLowerCase().startsWith('data:')) return NetworkImage(source);
   try {
@@ -91,7 +94,7 @@ class _NativeImageState extends State<NativeImage> {
   ImageProvider? resolve() {
     final image = widget.image;
     return image.bytes == null
-        ? _providerFor(image.src?.trim())
+        ? nativeImageProvider(image.src?.trim())
         : MemoryImage(image.bytes!);
   }
 
@@ -132,7 +135,11 @@ class _NativeImageState extends State<NativeImage> {
     }
 
     final width = image.effectiveWidth;
-    if (width != double.infinity) return content(width);
+    if (width != double.infinity) {
+      // A stretching column would widen the picture past its own width.
+      final Widget photo = content(width);
+      return width == null ? photo : LabelWidth(child: photo);
+    }
     return LayoutBuilder(
       builder: (_, bounds) =>
           content(bounds.hasBoundedWidth ? bounds.maxWidth : null),
@@ -163,7 +170,7 @@ class _ImageState extends State<NativeCardImage> {
     final source = nativeImageSource(image, width, ratio);
     if (source == _source) return _provider;
     _source = source;
-    return _provider = _providerFor(source);
+    return _provider = nativeImageProvider(source);
   }
 
   @override

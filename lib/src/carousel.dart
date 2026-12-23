@@ -1,4 +1,6 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui_flutter/src/look.dart';
+import 'package:arcane_ui_flutter/src/pixels.dart';
 import 'package:arcane_ui_flutter/src/visible_animation.dart';
 import 'package:flutter/material.dart';
 
@@ -73,7 +75,10 @@ class _TrackState extends State<NativeCarouselTrack>
                               excluding: !track.interactive(i),
                               child: IgnorePointer(
                                 ignoring: !track.interactive(i),
-                                child: RepaintBoundary(child: slide),
+                                child: anchored(
+                                  NativeLook.from(context).theme,
+                                  RepaintBoundary(child: slide),
+                                ),
                               ),
                             ),
                           ),

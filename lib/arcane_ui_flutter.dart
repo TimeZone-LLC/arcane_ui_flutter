@@ -1,36 +1,74 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' show FontFeature, SemanticsRole, SemanticsValidationResult;
 
+import 'package:arcane_ui_flutter/src/command.dart';
 import 'package:arcane_ui_flutter/src/control_feedback.dart';
+import 'package:arcane_ui_flutter/src/control_touch.dart';
 import 'package:arcane_ui_flutter/src/button_face.dart';
 import 'package:arcane_ui_flutter/src/choice_face.dart';
+import 'package:arcane_ui_flutter/src/choice_marks.dart';
+import 'package:arcane_ui_flutter/src/link_rule.dart';
+import 'package:arcane_ui_flutter/src/paper.dart';
+import 'package:arcane_ui_flutter/src/shaped_box.dart';
 import 'package:arcane_ui_flutter/src/calendar.dart';
+import 'package:arcane_ui_flutter/src/pixels.dart';
 import 'package:arcane_ui_flutter/src/sidebar.dart';
 import 'package:arcane_ui_flutter/src/pagination.dart';
+import 'package:arcane_ui_flutter/src/dialog_face.dart';
+import 'package:arcane_ui_flutter/src/even_grid.dart';
 import 'package:arcane_ui_flutter/src/disclosure.dart';
+import 'package:arcane_ui_flutter/src/look.dart';
+import 'package:arcane_ui_flutter/src/looks/comic_states.dart';
+import 'package:arcane_ui_flutter/src/looks/studio.dart';
+import 'package:arcane_ui_flutter/src/looks/studio_art.dart';
+import 'package:arcane_ui_flutter/src/looks/comic_art.dart'
+    show InkBox, inkStars;
 import 'package:arcane_ui_flutter/src/toggle.dart';
 import 'package:arcane_ui_flutter/src/box.dart';
 import 'package:arcane_ui_flutter/src/window_insets.dart';
-import 'package:arcane_ui_flutter/src/visible_animation.dart';
 import 'package:arcane_ui_flutter/src/panel.dart';
 import 'package:arcane_ui_flutter/src/picker.dart';
+import 'package:arcane_ui_flutter/src/picker_trigger.dart';
+import 'package:arcane_ui_flutter/src/prompt_line.dart';
 import 'package:arcane_ui_flutter/src/gallery.dart';
+import 'package:arcane_ui_flutter/src/gap_before.dart';
+import 'package:arcane_ui_flutter/src/house.dart';
+import 'package:arcane_ui_flutter/src/hug.dart';
 import 'package:arcane_ui_flutter/src/flexi_cards.dart';
 import 'package:arcane_ui_flutter/src/card_image.dart';
 import 'package:arcane_ui_flutter/src/carousel.dart';
 import 'package:arcane_ui_flutter/src/slot_counter.dart';
+import 'package:arcane_ui_flutter/src/studio.dart';
+import 'package:arcane_ui_flutter/src/spin_field.dart';
 import 'package:arcane_ui_flutter/src/minimalism.dart';
+import 'package:arcane_ui_flutter/src/month_focus.dart';
 import 'package:arcane_ui_flutter/src/floating.dart';
+import 'package:arcane_ui_flutter/src/cell_frame.dart';
+import 'package:arcane_ui_flutter/src/fonts.dart';
+import 'package:arcane_ui_flutter/src/group_box.dart';
+import 'package:arcane_ui_flutter/src/native_theme.dart';
+import 'package:arcane_ui_flutter/src/neon.dart';
+import 'package:arcane_ui_flutter/src/neon_code.dart';
+import 'package:arcane_ui_flutter/src/scrollbar.dart';
 import 'package:arcane_ui_flutter/src/menu.dart';
+import 'package:arcane_ui_flutter/src/menu_bar.dart';
 import 'package:arcane_ui_flutter/src/otp.dart';
 import 'package:arcane_ui_flutter/src/avatar.dart';
 import 'package:arcane_ui_flutter/src/structure.dart';
 import 'package:arcane_ui_flutter/src/tables.dart';
 import 'package:arcane_ui_flutter/src/resizable.dart';
+import 'package:arcane_ui_flutter/src/ring_wrap.dart';
+import 'package:arcane_ui_flutter/src/bars.dart';
+import 'package:arcane_ui_flutter/src/busy_bar.dart';
 import 'package:arcane_ui_flutter/src/range_slider.dart';
+import 'package:arcane_ui_flutter/src/slider_face.dart';
+import 'package:arcane_ui_flutter/src/slider_frame.dart';
 import 'package:arcane_ui_flutter/src/selectable_text.dart';
 import 'package:arcane_ui_flutter/src/screens.dart';
 import 'package:arcane_ui_flutter/src/toast.dart';
+import 'package:arcane_ui_flutter/src/trailing_link.dart';
+import 'package:arcane_ui_flutter/src/whole_words.dart';
 import 'package:arcane_ui_flutter/src/browsing.dart';
 import 'package:arcane_ui_flutter/src/breadcrumbs.dart';
 import 'package:arcane_ui_flutter/src/feedback.dart';
@@ -39,6 +77,7 @@ import 'package:arcane_ui_flutter/src/meters.dart';
 import 'package:arcane_ui_flutter/src/alert.dart';
 import 'package:arcane_ui_flutter/src/field_feedback.dart';
 import 'package:arcane_ui_flutter/src/field_face.dart';
+import 'package:flutter/cupertino.dart' show CupertinoTheme;
 import 'package:flutter/material.dart' as h;
 import 'package:flutter/services.dart'
     show
@@ -52,10 +91,17 @@ import 'package:arcane_ui/label_face.dart';
 import 'package:arcane_ui/meter_face.dart';
 import 'package:arcane_ui/alert_face.dart';
 import 'package:arcane_ui/calendar_face.dart';
+import 'package:arcane_ui/display_face.dart' show codeChip;
 import 'package:arcane_ui/picker_face.dart';
+import 'package:arcane_ui/pixel_icon.dart';
+import 'package:arcane_ui_flutter/src/classic.dart';
+import 'package:arcane_ui_flutter/src/code_cells.dart';
+import 'package:arcane_ui_flutter/src/whole_pixels.dart';
 import 'package:arcane_ui/sidebar_face.dart';
 import 'package:arcane_ui/card_face.dart';
+import 'package:arcane_ui/comic_face.dart';
 import 'package:arcane_ui_flutter/src/card_face.dart';
+import 'package:arcane_ui/studio_face.dart';
 import 'package:arcane_ui/toggle_face.dart';
 import 'package:arcane_ui_flutter/src/scene.dart';
 import 'package:arcane_ui_flutter/src/services.dart';
@@ -108,11 +154,9 @@ class _AppState extends h.State<_Root>
   late final a.PlatformServices services;
   // The feedback builders capture the theme. Recreating these closures when
   // only the app child changes starts a spurious AnimatedTheme transition.
-  final _fallbackTheme = controlTheme(h.ThemeData(), a.ArcaneTheme.shadcn);
-  // Keep platform scroll physics, including iOS bounce, while preventing
-  // Material's overscroll stretch or glow on pages and overlay panels.
-  static final _scrollBehavior = const h.MaterialScrollBehavior().copyWith(
-    overscroll: false,
+  static final h.ThemeData _light = nativeTheme(a.ArcaneTheme.shadcn);
+  static final h.ThemeData _dark = nativeTheme(
+    a.ArcaneTheme.shadcn.preferences(dark: true),
   );
   Uri? _initial;
   @override
@@ -153,6 +197,7 @@ class _AppState extends h.State<_Root>
       });
     }
     binding.addObserver(this);
+    InputWatch.start();
   }
 
   @override
@@ -239,6 +284,7 @@ class _AppState extends h.State<_Root>
   @override
   void dispose() {
     h.WidgetsBinding.instance.removeObserver(this);
+    InputWatch.stop();
     history.dispose();
     _stack.dispose();
     _data.dispose();
@@ -248,8 +294,10 @@ class _AppState extends h.State<_Root>
   @override
   h.Widget build(h.BuildContext context) => h.MaterialApp(
     navigatorKey: navigator,
-    theme: _fallbackTheme,
-    scrollBehavior: _scrollBehavior,
+    theme: _light,
+    darkTheme: _dark,
+    themeAnimationDuration: Duration.zero,
+    scrollBehavior: const NativeScrollBehavior(),
     builder: WindowInsets.capture,
     onNavigationNotification: (notification) {
       _hostCanPop = notification.canHandlePop;
@@ -306,73 +354,130 @@ a.BuildContext _context(h.BuildContext c, _Host host) => a.BuildContext(
     highContrast: h.MediaQuery.highContrastOf(c),
     reduceMotion: h.MediaQuery.disableAnimationsOf(c),
   ),
-  confirm: (title, message) async =>
-      await h.showDialog<bool>(
-        context: c,
-        builder: (dialog) => h.AlertDialog(
-          title: h.Text(title),
-          content: h.Text(message),
-          actions: [
-            h.TextButton(
-              onPressed: () => h.Navigator.pop(dialog, false),
-              child: const h.Text('Cancel'),
-            ),
-            h.FilledButton(
-              onPressed: () => h.Navigator.pop(dialog, true),
-              child: const h.Text('Confirm'),
-            ),
-          ],
+  confirm: (title, message) {
+    final theme = _themeOf(c);
+    void close(bool answer) =>
+        h.Navigator.of(c, rootNavigator: true).pop(answer);
+    return confirmDialog(
+      c,
+      theme: theme,
+      title: title,
+      content: _carryScopes(
+        c,
+        NativePanelContent(
+          a.ArcaneDialog(
+            alert: true,
+            title: title,
+            child: a.Text(message),
+            showCloseButton: false,
+            actions: [
+              a.Button.outline(label: 'Cancel', onPressed: () => close(false)),
+              a.Button(label: 'Confirm', onPressed: () => close(true)),
+            ],
+          ),
+          host.render,
         ),
-      ) ??
-      false,
+      ),
+    );
+  },
   notify: (message) =>
       h.ScaffoldMessenger.of(c)
-          .showSnackBar(h.SnackBar(content: h.Text(message))),
+          .showSnackBar(noticeBar(c, _themeOf(c), message)),
 );
+
+a.ArcaneTheme _themeOf(h.BuildContext context) =>
+    NativeLook.from(context).theme;
+
+/// Modal entries are siblings of the page. Carry the nearest instance of each
+/// shared dependency into the entry. [follow] rebuilds on later changes.
+h.Widget _carryScopes(
+  h.BuildContext context,
+  h.Widget content, {
+  bool follow = false,
+}) {
+  final seen = <Type>{};
+  context.visitAncestorElements((element) {
+    final scope = element.widget;
+    if (scope is _Scope && seen.add(scope.value.runtimeType)) {
+      if (follow) {
+        context.dependOnInheritedElement(element as h.InheritedElement);
+      }
+      content = _Scope(scope.value, child: content);
+    }
+    return element.widget is! h.Overlay;
+  });
+  return content;
+}
 
 class _Host {
   final a.PlatformServices services;
   final a.SlotRegistry<h.Widget>? slots;
   _Host(this.services, this.slots);
-  h.Widget render(a.Widget node) => _Node(
+
+  // One node per widget object, so an unchanged child keeps what it built.
+  final Expando<_Node> _nodes = Expando<_Node>();
+  h.Widget render(a.Widget node) => _nodes[node] ??= _Node(
     this,
     node,
-    key: node.key == null ? null : h.ValueKey((node.runtimeType, node.key)),
+    key: node.key == null ? null : h.ValueKey(node.key),
   );
+}
+
+class _PickerField extends h.StatelessWidget {
+  const _PickerField(this.field, this.host);
+  final PickerControl field;
+  final _Host host;
+
+  @override
+  h.Widget build(h.BuildContext context) {
+    final a.BuildContext c = _context(context, host);
+    final h.Widget parts = h.Builder(
+      builder: (h.BuildContext context) =>
+          field is DatePickerControl || field is ComboboxControl
+          ? _primitive(field, host, _context(context, host), context)
+          : host.render(field.build(c)),
+    );
+    return a.ArcaneFieldScope.forControl(c, field.trigger) == null
+        ? OwnTarget(child: parts)
+        : parts;
+  }
 }
 
 class _Node extends h.StatelessWidget {
   final _Host host;
   final a.Widget node;
   const _Node(this.host, this.node, {super.key});
+
+  // Flutter matches siblings by type, and one adapter type would match them
+  // all.
+  @override
+  Type get runtimeType => node.runtimeType;
+
   @override
   h.Widget build(h.BuildContext context) {
     final w = node;
     final c = _context(context, host);
-    if (w is a.StatefulWidget) {
-      return _Mounted(host, w, key: h.ValueKey(w.runtimeType));
+    if (w is a.StatefulWidget) return _Mounted(host, w);
+    if (w is DatePickerControl) {
+      return DateFieldScope(child: _PickerField(w, host));
     }
-    if (w is a.ArcaneAvatarGroup && w.intrinsic(c.theme)) {
-      return nativeInitialsGroup(context, w, c.theme);
-    }
-    if (w
-        case DatePickerControl(:final trigger) ||
-            ComboboxControl(:final trigger)
-        when trigger.face != null &&
-            c.theme.controls?.buttonStyle != null &&
-            c.theme.colors.roles != null) {
-      return _primitive(w, host, c, context);
+    if (w is PickerControl) return _PickerField(w, host);
+    if (w is a.ArcaneDropdownDivider) {
+      final NativeLook look = NativeLook.of(c.theme);
+      if (look is StudioLook) return look.edgeRule;
     }
     if (w is a.StatelessWidget) {
-      return host.render(
+      final h.Widget part = host.render(
         c.guard(
           () => switch (w) {
             a.ArcaneToggleButton() ||
             a.ArcaneToggleGroup() => renderToggle(w, c),
+            a.ArcaneDialog() => nativeDialog(w, c),
             _ => w.build(c),
           },
         ),
       );
+      return w is a.ArcaneMenubar ? MenuBarKeys(child: part) : part;
     }
     if (w is a.InheritedWidget) {
       final scope = _Scope(w, child: host.render(w.child));
@@ -380,16 +485,36 @@ class _Node extends h.StatelessWidget {
       return scope;
     }
     if (w is a.PlatformSlot) {
-      return host.slots?.build(w, host.render) ?? host.render(w.fallback);
+      final h.Widget? part = host.slots?.build(w, host.render);
+      return part == null
+          ? host.render(w.fallback)
+          : hostSurface(context, part);
     }
     return _primitive(w, host, c, context);
   }
 }
 
+/// A child inside a wrapper of its parent. It still matches by its own type.
+class _Slot extends h.StatelessWidget {
+  final a.Widget node;
+  final h.Widget child;
+  _Slot(this.node, this.child)
+    : super(key: node.key == null ? null : h.ValueKey(node.key));
+
+  static h.Widget of(a.Widget node, h.Widget child) =>
+      child is _Node ? child : _Slot(node, child);
+
+  @override
+  Type get runtimeType => node.runtimeType;
+
+  @override
+  h.Widget build(h.BuildContext context) => child;
+}
+
 class _Mounted extends h.StatefulWidget {
   final _Host host;
   final a.StatefulWidget node;
-  const _Mounted(this.host, this.node, {super.key});
+  const _Mounted(this.host, this.node);
   @override
   h.State<_Mounted> createState() => _MountedState();
 }
@@ -452,17 +577,29 @@ class _ThemedSurface extends h.StatefulWidget {
 }
 
 class _ThemedSurfaceState extends h.State<_ThemedSurface> {
-  late h.ThemeData data = _materialTheme(widget.theme);
+  late h.ThemeData data = nativeTheme(widget.theme);
+
+  // A Theme keeps the Cupertino colors of the Theme above it, and iOS takes
+  // its selection handles from them.
+  late h.MaterialBasedCupertinoThemeData cupertino = _cupertino();
+
+  h.MaterialBasedCupertinoThemeData _cupertino() =>
+      h.MaterialBasedCupertinoThemeData(materialTheme: data);
 
   // Preferences resolve to a new ArcaneTheme on each build. Keep the Material
   // theme and its feedback callbacks stable across unrelated content edits:
   // Flutter replaces descendant scroll positions on theme notifications.
   static Record _inputs(a.ArcaneTheme theme) => (
     theme.colors,
+    theme.controls,
+    theme.typefaces,
     theme.font,
     theme.name,
     theme.surfaceStyle,
     theme.radius,
+    theme.elevation,
+    theme.targetSize,
+    theme.transitions,
     theme.reducedMotion,
   );
 
@@ -470,7 +607,8 @@ class _ThemedSurfaceState extends h.State<_ThemedSurface> {
   void didUpdateWidget(_ThemedSurface oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_inputs(widget.theme) != _inputs(oldWidget.theme)) {
-      data = _materialTheme(widget.theme);
+      data = nativeTheme(widget.theme);
+      cupertino = _cupertino();
     }
   }
 
@@ -485,65 +623,49 @@ class _ThemedSurfaceState extends h.State<_ThemedSurface> {
     final icons = brightness == h.Brightness.dark
         ? h.Brightness.light
         : h.Brightness.dark;
-    return h.Theme(
-      data: data,
-      child: h.AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle(
-          statusBarColor: background,
-          statusBarBrightness: brightness,
-          statusBarIconBrightness: icons,
-          systemNavigationBarColor: background,
-          systemNavigationBarIconBrightness: icons,
-        ),
-        child: h.Material(
-          color: background,
-          textStyle: data.textTheme.bodyLarge?.copyWith(
-            color: h.Color(p.ink),
-            fontSize: theme.bodySize,
-            fontFeatures:
-                theme.controls?.buttonStyle == a.ButtonStyleId.minimalism
-                ? const [FontFeature.tabularFigures()]
-                : null,
+    return CupertinoTheme(
+      data: cupertino,
+      child: h.Theme(
+        data: data,
+        child: h.AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: background,
+            statusBarBrightness: brightness,
+            statusBarIconBrightness: icons,
+            systemNavigationBarColor: background,
+            systemNavigationBarIconBrightness: icons,
           ),
-          child: widget.child,
+          child: h.ColoredBox(
+            color: background,
+            child: h.DefaultTextStyle(
+              style: data.textTheme.bodyLarge!.copyWith(
+                color: h.Color(p.ink),
+                fontSize: theme.bodySize,
+                height: a.isBitmapFace(theme.font) ? 20 / 14 : null,
+                fontFeatures:
+                    theme.controls.buttonStyle == a.ButtonStyleId.minimalism
+                    ? const [FontFeature.tabularFigures()]
+                    : null,
+              ),
+              child: widget.child,
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-h.ThemeData _materialTheme(a.ArcaneTheme theme) {
-  final p = theme.colors;
-  final roles = p.roles;
-  final surface = h.Color(p.surface);
-  final scheme =
-      h.ColorScheme.fromSeed(
-        seedColor: h.Color(p.accent),
-        brightness: surface.computeLuminance() < .4
-            ? h.Brightness.dark
-            : h.Brightness.light,
-      ).copyWith(
-        surface: surface,
-        primary: h.Color(p.accent),
-        onSurface: h.Color(p.ink),
-        onPrimary: h.Color(p.onAccent),
-        secondary: roles == null ? null : h.Color(roles.secondary),
-        onSecondary: roles == null ? null : h.Color(roles.secondaryForeground),
-        error: roles == null ? null : h.Color(roles.destructive),
-        onError: roles == null ? null : h.Color(roles.destructiveForeground),
-        outline: roles == null ? null : h.Color(roles.border),
-      );
-  final data = h.ThemeData(
-    colorScheme: scheme,
-    fontFamily: theme.font == 'sans-serif' ? null : theme.font,
-  );
-  return controlTheme(data, theme);
-}
+/// A paragraph enlarges what stands between its words, text included.
+h.Widget _inline(h.Widget child) =>
+    h.MediaQuery.withNoTextScaling(child: child);
 
 h.EdgeInsets? _insets(a.EdgeInsets? p) =>
     p == null ? null : h.EdgeInsets.fromLTRB(p.left, p.top, p.right, p.bottom);
-h.Alignment _alignment(a.Alignment value) =>
-    h.Alignment((value.index % 3) - 1.0, (value.index ~/ 3) - 1.0);
+
+/// Left is where the line starts, as on the web.
+h.AlignmentDirectional _alignment(a.Alignment value) =>
+    h.AlignmentDirectional((value.index % 3) - 1.0, (value.index ~/ 3) - 1.0);
 
 h.Axis _axis(a.Axis axis) =>
     axis == a.Axis.horizontal ? h.Axis.horizontal : h.Axis.vertical;
@@ -559,11 +681,7 @@ h.TextStyle _textStyle(
       : h.Color(s.backgroundColor!.value),
   fontSize: s.fontSize,
   fontFamily: s.fontFamily == 'sans-serif' ? null : s.fontFamily,
-  fontFamilyFallback:
-      s.fontFamilyFallback ??
-      (s.fontFamily == 'Courier New' || s.fontFamily == 'Courier'
-          ? const ['monospace']
-          : null),
+  fontFamilyFallback: s.fontFamilyFallback ?? faceFallback(s.fontFamily),
   fontWeight: s.fontWeight == null
       ? null
       : h.FontWeight.values[s.fontWeight!.index],
@@ -574,11 +692,19 @@ h.TextStyle _textStyle(
       : h.FontStyle.italic,
   letterSpacing: s.letterSpacing,
   wordSpacing: s.wordSpacing,
-  fontFeatures: switch (s.tabularFigures) {
-    true => const [FontFeature.tabularFigures()],
-    false => const [FontFeature.disable('tnum')],
-    null => null,
-  },
+  fontFeatures:
+      s.tabularFigures == null && s.smallCaps == null && s.fontFamily != 'Syne'
+      ? null
+      : [
+          if (s.tabularFigures case final bool even)
+            even
+                ? const FontFeature.tabularFigures()
+                : const FontFeature.disable('tnum')
+          // Syne defaults to old style figures, so 0 reads as an o.
+          else if (s.fontFamily == 'Syne')
+            const FontFeature.liningFigures(),
+          if (s.smallCaps ?? false) const FontFeature.enable('smcp'),
+        ],
   // CSS splits extra line height equally above and below the font.
   // Proportional leading shifts tight titles up and loose prose down.
   leadingDistribution: evenLeading && s.height != null && s.height! > 0
@@ -592,9 +718,21 @@ h.TextStyle _textStyle(
     a.TextDecoration.lineThrough => h.TextDecoration.lineThrough,
     null => null,
   },
-  decorationColor: s.decorationColor == null
+  decorationStyle: switch (s.decorationStyle) {
+    a.TextDecorationStyle.solid => h.TextDecorationStyle.solid,
+    a.TextDecorationStyle.dashed => h.TextDecorationStyle.dashed,
+    null => null,
+  },
+  // A line without a color of its own takes the ink of its text, as in CSS.
+  decorationColor: switch (s.decorationColor ??
+      (s.decoration == null ? null : s.color)) {
+    null => null,
+    final a.Color line => h.Color(line.value),
+  },
+  // Flutter multiplies the line of the font, about .09 em in bold Inter.
+  decorationThickness: s.decorationThickness == null
       ? null
-      : h.Color(s.decorationColor!.value),
+      : s.decorationThickness! / (.09 * (s.fontSize ?? 16)),
   overflow: s.overflow == null
       ? null
       : h.TextOverflow.values.byName(s.overflow!.name),
@@ -619,6 +757,7 @@ h.Widget _primitive(
             () => w.builder(
               c,
               a.BoxConstraints(
+                touch: coarsePointer(ctx),
                 minWidth: b.minWidth,
                 minHeight: b.minHeight,
                 maxWidth: b.hasBoundedWidth ? b.maxWidth : media.size.width,
@@ -633,15 +772,20 @@ h.Widget _primitive(
     );
   }
   if (w is CalendarWeekdays) {
-    return h.Opacity(
+    final double? lead = w.lead;
+    final h.Widget row = h.Opacity(
       opacity: w.opacity,
       child: h.Row(
         spacing: w.effectiveSpacing,
         children: [
-          for (final heading in w.children) h.Expanded(child: render(heading)),
+          if (lead != null)
+            h.SizedBox(width: lead, child: render(w.children.first)),
+          for (final heading in w.children.skip(lead == null ? 0 : 1))
+            h.Expanded(child: render(heading)),
         ],
       ),
     );
+    return a.isBitmapFace(t.font) ? WholePixels.layer(child: row) : row;
   }
   if (w is a.Flex) {
     final direction = w.effectiveDirection;
@@ -662,45 +806,60 @@ h.Widget _primitive(
     // are inserted or removed so existing fields retain focus and drafts.
     final explicitGaps =
         direction == a.FlexDirection.column &&
-        t.controls?.buttonStyle != null &&
         w.mainAxisSize == a.MainAxisSize.min &&
         w.effectiveSpacing > 0 &&
         w.effectiveMainAxisAlignment == a.MainAxisAlignment.start;
     final checkboxRows =
         explicitGaps && t.colors.roles != null && CheckboxInsets.matches(w)
-        ? CheckboxInsets.rows(context, w)
+        ? CheckboxInsets.rows(context, w, t)
         : null;
-    final endsInButton =
+    final bool shadcn = t.controls.buttonStyle == a.ButtonStyleId.shadcn;
+    // Every Shadcn action below another widget uses the gap that way, so
+    // the space between faces stays the one the page asked for.
+    double leading(int index) {
+      final a.Widget child = w.children[index];
+      if (index == 0 ||
+          child.runtimeType != a.Button ||
+          (!shadcn && index < w.children.length - 1)) {
+        return 0;
+      }
+      final a.ButtonFace? face = ButtonRun.plainFace(child, t);
+      return face == null
+          ? 0
+          : buttonTapPadding(context, t, face).clamp(0.0, w.effectiveSpacing);
+    }
+
+    // A stack of buttons alone has no gap above the first one. There each
+    // button takes half of the gap on both sides.
+    final bool stacked =
         explicitGaps &&
         w.children.length > 1 &&
-        w.children.last.runtimeType == a.Button;
-    final lastFace = endsInButton
-        ? ButtonRun.plainFace(w.children.last, t)
-        : null;
-    final leading = lastFace == null
-        ? 0.0
-        : buttonTapPadding(context, lastFace).clamp(0.0, w.effectiveSpacing);
+        shadcn &&
+        coarsePointer(context) &&
+        w.children.every((child) => ButtonRun.plainFace(child, t) != null);
     h.Widget flexChild(int index, a.Widget child) {
       if (checkboxRows != null) {
         final row = render(child);
         if (index == checkboxRows.length - 1 &&
             checkboxRows.last.bottom > 0 &&
             cross == a.CrossAxisAlignment.stretch &&
-            t.controls?.buttonStyle == a.ButtonStyleId.shadcn &&
+            t.controls.buttonStyle == a.ButtonStyleId.shadcn &&
             child is a.ArcaneCheckbox &&
             (child.disabled || child.onChanged == null)) {
           return CheckboxInsets.lastRow(t, w, checkboxRows, row);
         }
-        return CheckboxInsets(checkboxRows[index], key: row.key, child: row);
+        return CheckboxInsets(checkboxRows[index], child: row);
       }
       if (explicitGaps && child.runtimeType == a.Button) {
         final button = render(child);
-        final gap = index == w.children.length - 1 ? leading : 0.0;
-        return ButtonRun(gap, key: button.key, top: gap, child: button);
+        if (stacked) {
+          return ButtonRun(w.effectiveSpacing, child: button);
+        }
+        final double gap = leading(index);
+        return ButtonRun(gap, top: gap, child: button);
       }
       if (direction == a.FlexDirection.column &&
           index > 0 &&
-          t.controls?.buttonStyle != null &&
           child is a.Gutter &&
           !child.horizontal) {
         final group = w.children[index - 1];
@@ -723,6 +882,9 @@ h.Widget _primitive(
       return render(child);
     }
 
+    final bool gaps = explicitGaps && checkboxRows == null;
+    double gapBefore(int index) =>
+        stacked ? 0 : w.effectiveSpacing - leading(index);
     h.Widget buildFlex(bool distribute) => h.Flex(
       direction: _axis(direction.axis),
       textDirection: direction == a.FlexDirection.rowReverse
@@ -744,19 +906,24 @@ h.Widget _primitive(
       spacing: distribute || explicitGaps ? 0 : w.effectiveSpacing,
       children: [
         for (final (index, child) in w.children.indexed) ...[
-          if (explicitGaps && checkboxRows == null && index > 0)
-            h.SizedBox(
-              height:
-                  w.effectiveSpacing -
-                  (index == w.children.length - 1 ? leading : 0),
-            )
+          if (gaps && index > 0 && child is a.Flexible)
+            h.SizedBox(height: gapBefore(index))
           else if (distribute && index > 0 && w.effectiveSpacing != 0)
             h.SizedBox(
               width: horizontal ? w.effectiveSpacing : null,
               height: horizontal ? null : w.effectiveSpacing,
             ),
           if (distribute && automatic(child)) const h.Spacer(),
-          flexChild(index, child),
+          if (gaps && child is! a.Flexible)
+            _Slot(
+              child,
+              GapBefore(
+                index == 0 ? 0 : gapBefore(index),
+                child: flexChild(index, child),
+              ),
+            )
+          else
+            _Slot.of(child, flexChild(index, child)),
           if (distribute && automatic(child)) const h.Spacer(),
         ],
       ],
@@ -782,10 +949,25 @@ h.Widget _primitive(
     );
   }
   if (w is a.Wrap) {
+    if (TrailingLink.faceOf(context, w, t) case final double face) {
+      return ButtonRun(
+        0,
+        child: TrailingLink(
+          face: face,
+          spacing: w.spacing,
+          runSpacing: w.runSpacing,
+          text: render(w.children.first),
+          link: render(w.children.last),
+        ),
+      );
+    }
     final horizontal = w.direction == a.Axis.horizontal;
     final text = h.Directionality.of(context);
-    final inset = ButtonRun.sharedInset(w, t);
-    final wrap = h.Wrap(
+    final double reach = ButtonRun.sharedReach(context, w, t);
+    final double inset = reach > 0
+        ? math.min(reach, w.runSpacing)
+        : ButtonRun.sharedInset(context, w, t);
+    h.Widget wrap = RingWrap(
       direction: _axis(w.direction),
       alignment: h.WrapAlignment.values.byName(w.alignment.name),
       runAlignment: h.WrapAlignment.values.byName(w.runAlignment.name),
@@ -800,14 +982,26 @@ h.Widget _primitive(
       verticalDirection: !horizontal && w.reverse
           ? h.VerticalDirection.up
           : h.VerticalDirection.down,
-      spacing: w.spacing,
+      spacing: math.max(0, w.spacing - reach),
       runSpacing: w.runSpacing - inset,
       children: w.children.map(render).toList(),
     );
+    final double side = switch (w.alignment) {
+      a.WrapAlignment.start => -reach / 2,
+      a.WrapAlignment.end => reach / 2,
+      _ => 0,
+    };
+    if (side != 0) {
+      // The outer face stays on the edge of the row.
+      wrap = h.Transform.translate(
+        offset: h.Offset(text == h.TextDirection.ltr ? side : -side, 0),
+        child: wrap,
+      );
+    }
     final outer = context.dependOnInheritedWidgetOfExactType<ButtonRun>();
     return outer?.forRow == w
         ? ButtonRun(outer!.inset, top: outer.top, child: wrap)
-        : ButtonRun(inset, child: wrap);
+        : ButtonRun(inset, reach: reach, child: wrap);
   }
   if (w is a.Stack) {
     return h.Stack(
@@ -842,6 +1036,9 @@ h.Widget _primitive(
             ),
     );
   }
+  if (w is ToggleBed && w.face.skin.neon) {
+    return styledToggleBed(context, w, render(w.child!));
+  }
   if (w is a.Container) {
     final b = w.constraints;
     final decoration = w.decoration;
@@ -860,7 +1057,6 @@ h.Widget _primitive(
     if (w is a.Padding &&
         original != null &&
         original.vertical > 0 &&
-        t.controls?.buttonStyle != null &&
         t.colors.roles != null) {
       final group = CheckboxInsets.paddedGroup(w.child);
       if (group != null && group.effectiveSpacing > 0) {
@@ -889,37 +1085,51 @@ h.Widget _primitive(
         child: child!,
       );
     }
-    final box = h.Container(
-      width: w.width,
-      height: w.height,
+    final bool grows =
+        w is a.ChartColumn ||
+        isStudio(t) && (w.child is a.ArcaneGlyph || w.child is a.Icon);
+    double? side(double? size) => size == null || !grows
+        ? size
+        : h.MediaQuery.textScalerOf(context).scale(size);
+    h.Widget box = h.Container(
+      width: side(w.width),
+      height: side(w.height),
       padding: padding,
       margin: _insets(w.margin),
       decoration: decoration == null
-          ? null
+          ? w.color == null
+                ? null
+                : crispFill(t, h.Color(w.color!.value))
+          : decoration is ComicDecoration
+          ? InkBox.of(decoration)
+          : isStudio(t) && border?.dashed != true && border?.ruled != true
+          ? FineBox(
+              fill: decoration.color == null
+                  ? null
+                  : h.Color(decoration.color!.value),
+              side: border == null || border.width == 0
+                  ? h.BorderSide.none
+                  : h.BorderSide(
+                      color: h.Color(border.color.value),
+                      width: border.width,
+                    ),
+              radius: decoration.borderRadius?.resolve(t) ?? 0,
+            )
           : h.BoxDecoration(
               color: decoration.color == null
                   ? null
                   : h.Color(decoration.color!.value),
-              borderRadius: decoration.borderRadius == null
+              borderRadius:
+                  decoration.borderRadius == null || border?.ruled == true
                   ? null
                   : h.BorderRadius.circular(
                       decoration.borderRadius!.resolve(t),
                     ),
-              border: border == null || border.width == 0
-                  ? null
-                  : border.dashed
-                  ? DashedBorder(
-                      h.BorderSide(
-                        color: h.Color(border.color.value),
-                        width: border.width,
-                      ),
-                    )
-                  : h.Border.all(
-                      color: h.Color(border.color.value),
-                      width: border.width,
-                    ),
-              boxShadow: decoration.boxShadow
-                  ?.map(
+              border: crisp(t, boxBorder(border)),
+              // The first shadow lies on top, and Flutter paints the last one
+              // there.
+              boxShadow: decoration.boxShadow?.reversed
+                  .map(
                     (s) => h.BoxShadow(
                       color: h.Color(s.color.value),
                       blurRadius: s.blurRadius,
@@ -929,7 +1139,6 @@ h.Widget _primitive(
                   )
                   .toList(),
             ),
-      color: w.color == null ? null : h.Color(w.color!.value),
       alignment: fitLabel ? null : alignment,
       constraints: b == null
           ? null
@@ -943,15 +1152,26 @@ h.Widget _primitive(
           ? h.Align(alignment: alignment, widthFactor: 1, child: child)
           : child,
     );
+    if (decoration case ComicDecoration(:final double turn) when turn != 0) {
+      box = h.Transform.rotate(
+        angle: turn * math.pi / 180,
+        alignment: h.Alignment.centerLeft,
+        child: box,
+      );
+    }
+    final h.Widget placed =
+        a.isBitmapFace(t.font) && (decoration != null || w.color != null)
+        ? WholePixels.surface(child: box)
+        : box;
     final margin = w.margin;
-    if (margin is! a.AutoMargin) return box;
+    if (margin is! a.AutoMargin) return placed;
     return h.Align(
       alignment: margin.horizontal
           ? (margin.vertical ? h.Alignment.center : h.Alignment.topCenter)
           : h.AlignmentDirectional.centerStart,
       widthFactor: margin.horizontal ? null : 1,
       heightFactor: margin.vertical ? null : 1,
-      child: box,
+      child: placed,
     );
   }
   if (w is a.SafeArea) return h.SafeArea(child: render(w.child));
@@ -1088,6 +1308,7 @@ h.Widget _primitive(
         },
         child: SurfaceAction(
           theme: t,
+          words: w.child is a.Text,
           excludeFromSemantics: true,
           onTap: w.type == a.GestureType.press ? action : null,
           onSecondaryTap: w.type == a.GestureType.secondaryPress
@@ -1095,36 +1316,82 @@ h.Widget _primitive(
               : null,
           onDoubleTap: w.type == a.GestureType.doublePress ? action : null,
           onLongPress: w.type == a.GestureType.longPress ? action : null,
-          child: ActionContent(child: render(w.child)),
+          child: ActionContent(
+            child: coarsePointer(context)
+                ? h.ConstrainedBox(
+                    constraints: const h.BoxConstraints(minHeight: 44),
+                    child: h.ConstraintsTransformBox(
+                      alignment: h.AlignmentDirectional.centerStart,
+                      constraintsTransform: (h.BoxConstraints box) =>
+                          box.minHeight > 44 ? box : box.copyWith(minHeight: 0),
+                      child: render(w.child),
+                    ),
+                  )
+                : render(w.child),
+          ),
         ),
       ),
     );
   }
   if (w is a.ScreenFrame) return NativeScreen(w.screen, render);
   if (w is a.ArcaneItem) {
-    final action = a.linkAction(
+    final Uri? uri = a.linkDestination(w.href);
+    if (uri == null) return render(w.child);
+    final a.VoidCallback? action = a.linkAction(
       c,
-      a.linkDestination(w.href),
+      uri,
       'link',
       navigate: w.onNavigate,
     );
-    if (action == null) return render(w.child);
+    final a.Widget child = w.child;
+    final h.Widget words = render(w.linkContent(t));
+    final h.Widget link = action == null
+        ? words
+        : SurfaceAction(
+            theme: t,
+            words: child is a.Text || !isHouse(t) && !isNeon(t) && !isStudio(t),
+            onTap: groupDisabled ? null : action,
+            child: ActionContent(child: words),
+          );
     return h.Semantics(
+      // A paragraph with one link would take its role otherwise.
+      container: true,
       link: true,
-      child: SurfaceAction(
-        theme: t,
-        onTap: groupDisabled ? null : action,
-        child: ActionContent(child: render(w.linkContent(t))),
-      ),
+      label: w.semanticLabel,
+      // The ring of a text link follows its words, not the column.
+      child:
+          (isHouse(t) || isNeon(t) || isStudio(t)) &&
+              child is a.Text &&
+              child.textAlign == null
+          ? h.Align(
+              alignment: h.AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              heightFactor: 1,
+              child: link,
+            )
+          : link,
     );
   }
-  if (w is a.CommandRegion) return NativeCommandRegion(child: render(w.child));
+  if (w is a.CommandRegion) {
+    final parts = CommandList.partsOf(w.child);
+    return NativeCommandRegion(
+      child: parts == null ? render(w.child) : CommandList(parts, t, render),
+    );
+  }
   if (w is a.BreadcrumbTrail) {
-    return breadcrumbs(w, c, render, disabled: groupDisabled);
+    return breadcrumbs(
+      w,
+      c,
+      render,
+      disabled: groupDisabled,
+      touch: coarsePointer(context),
+    );
   }
   if (w is a.NavigationRegion) {
     return h.Align(
-      alignment: w.rightSide ? h.Alignment.topRight : h.Alignment.topLeft,
+      alignment: w.rightSide
+          ? h.Alignment.topRight
+          : h.AlignmentDirectional.topStart,
       widthFactor: 1,
       heightFactor: 1,
       child: h.SizedBox(
@@ -1139,7 +1406,22 @@ h.Widget _primitive(
     );
   }
   if (w is a.NavigationAction) {
-    h.Widget control = h.Semantics(
+    if (w.tooltip case final String tip?) {
+      return render(
+        a.ArcaneTooltip(
+          text: tip,
+          child: a.NavigationAction(
+            button: w.button,
+            location: w.location,
+            tabStop: w.tabStop,
+            external: w.external,
+            selected: w.selected,
+            expanded: w.expanded,
+          ),
+        ),
+      );
+    }
+    final h.Widget control = h.Semantics(
       selected: w.expanded == null ? w.selected : null,
       expanded: w.expanded,
       link: w.location != null,
@@ -1150,24 +1432,19 @@ h.Widget _primitive(
         render,
         groupDisabled,
         action: groupDisabled ? null : w.button.action(c),
+        row: w.button.fullWidth && w.button.label != null,
       ),
     );
-    if (w.tooltip != null) {
-      control = h.Tooltip(
-        message: w.tooltip!,
-        excludeFromSemantics: true,
-        child: control,
-      );
-    }
     return h.ExcludeFocusTraversal(excluding: !w.tabStop, child: control);
   }
-  if (w is a.ArcaneTabBar) return NativeTabBar(w, render, t);
+  if (w is a.ArcaneTabBar) {
+    return NativeTabBar(w, render, t, disabled: groupDisabled);
+  }
   if (w is a.ArcaneScrollArea) return NativeScrollArea(w, render(w.child), t);
   if (w is a.SingleChildScrollView) {
-    return h.SingleChildScrollView(
-      scrollDirection: _axis(w.scrollDirection),
-      child: render(w.child),
-    );
+    return w.scrollDirection == a.Axis.horizontal
+        ? SideScroll(child: render(w.child))
+        : h.SingleChildScrollView(child: render(w.child));
   }
   if (w is a.ListView) {
     return h.LayoutBuilder(
@@ -1225,6 +1502,14 @@ h.Widget _primitive(
   }
   if (w is a.StaticTable) return nativeTable(w, render, t);
   if (w is a.KeyValueTable) return nativeKeyValues(w, render, t);
+  if (w is a.LeaderRow) {
+    return leaderRow(
+      w,
+      render,
+      t,
+      (a.Text text) => _textStyle(text.resolve(t)),
+    );
+  }
   if (w is a.Carpet) return _grid(w.children, w.gap, w.columns, render);
   if (w is a.ResponsiveGrid) {
     return _grid(
@@ -1238,26 +1523,46 @@ h.Widget _primitive(
     final style = w.resolve(t);
     final decorated = w is a.TextSpan && w.decorated;
     final listing = w.whiteSpace == a.WhiteSpace.pre && w.data.contains('\n');
+    final bool linked = style.decoration == a.TextDecoration.underline;
+    final linkInk = linked
+        ? houseLinkInk(context, t) ?? studioLinkInk(context, t)
+        : null;
+    final bool ruled = linked && isStudio(t);
     final type = _textStyle(
       style,
       paintBackground: !decorated,
       evenLeading: !decorated && !listing,
-    );
+    ).copyWith(color: linkInk, decorationColor: ruled ? ruledOff : linkInk);
     // Plain listings and line numbers use the same fractional advances
     // as highlighted code. Preserve unbroken selection across newlines.
     final lines = listing
         ? codeLines(context, w.style, [w], (_) => type)
         : null;
-    final alignment = w.textAlign == null
+    final h.TextAlign? asked = w.textAlign == null
         ? null
         : h.TextAlign.values.byName(w.textAlign!.name);
+    final h.TextAlign? alignment = w.ownDirection
+        ? pageAlign(context, asked)
+        : asked;
+    final double size = type.fontSize ?? 0;
+    final h.Widget words = h.Text(
+      w.displayed,
+      textAlign: alignment,
+      textDirection: w.ownDirection ? wordDirection(w.displayed) : null,
+      maxLines: w.maxLines,
+      softWrap: w.wrap,
+      style: type,
+    );
     final text = lines == null
-        ? h.Text(
-            w.displayed,
-            textAlign: alignment,
-            maxLines: w.maxLines,
-            softWrap: w.wrap,
-            style: type,
+        ? _wholeWords(
+            context,
+            w,
+            heading: w.heading && size > 20
+                ? (size: size, fixed: w.style?.fontSize != null)
+                : null,
+            font: type.fontFamily,
+            align: alignment,
+            ruled ? LinkRule(child: words) : words,
           )
         : h.Text.rich(
             h.TextSpan(children: lines),
@@ -1266,12 +1571,15 @@ h.Widget _primitive(
             softWrap: w.wrap,
             style: type,
           );
-    final content = h.Semantics(
-      header: w.heading,
-      excludeSemantics: w.excludeSemantics,
-      child: w.selectable && !ActionContent.contains(context)
-          ? NativeSelectableText(text)
-          : text,
+    final content = WholePixels.when(
+      a.isBitmapFace(t.font),
+      child: h.Semantics(
+        header: w.heading,
+        excludeSemantics: w.excludeSemantics,
+        child: w.selectable && !ActionContent.contains(context)
+            ? NativeSelectableText(text)
+            : text,
+      ),
     );
     if (!decorated &&
         lines == null &&
@@ -1286,18 +1594,22 @@ h.Widget _primitive(
         color: style.backgroundColor == null
             ? null
             : h.Color(style.backgroundColor!.value),
-        borderRadius: h.BorderRadius.circular(w.borderRadius),
-        border: edge == null
+        borderRadius: edge?.ruled == true
             ? null
-            : h.Border.all(color: h.Color(edge.color.value), width: edge.width),
+            : h.BorderRadius.circular(w.borderRadius),
+        border: crisp(t, boxBorder(edge)),
       ),
       child: content,
     );
   }
   if (w is a.RichText) {
+    final List<a.Widget> runs = [
+      for (final a.Widget run in w.children)
+        run is a.Text ? codeChip(run, t) ?? run : run,
+    ];
     // A mixed line needs one common baseline. Preserve the font metrics
     // used by inline boxes and the fractional code-line layout.
-    final plain = w.children.every(
+    final plain = runs.every(
       (run) =>
           run is a.Text &&
           run.role != a.TextRole.code &&
@@ -1307,21 +1619,25 @@ h.Widget _primitive(
         _textStyle(style, evenLeading: plain);
     final text = h.Text.rich(
       h.TextSpan(
-        style: w.style == null ? null : runStyle(w.style!),
+        style: switch (w.styled(t)) {
+          null => null,
+          final a.TextStyle style => runStyle(style),
+        },
         children:
             codeLines(
               context,
               w.style,
-              w.children,
+              runs,
               (run) => runStyle(run.resolve(t)),
             ) ??
             [
-              for (final item in w.children)
-                if (item is a.TextSpan && item.decorated)
+              for (final item in runs)
+                if (item is a.TextSpan && item.decorated ||
+                    item is a.ArcaneItem)
                   h.WidgetSpan(
                     alignment: h.PlaceholderAlignment.baseline,
                     baseline: h.TextBaseline.alphabetic,
-                    child: render(item),
+                    child: _inline(render(item)),
                   )
                 else if (item is a.Text)
                   h.TextSpan(
@@ -1330,15 +1646,18 @@ h.Widget _primitive(
                     style: runStyle(item.resolve(t)),
                   )
                 else
-                  h.WidgetSpan(child: render(item)),
+                  h.WidgetSpan(child: _inline(render(item))),
             ],
       ),
     );
-    final selectable = ActionContent.contains(context)
-        ? text
-        : NativeSelectableText(text);
+    final selectable = WholePixels.when(
+      a.isBitmapFace(t.font),
+      child: ActionContent.contains(context)
+          ? text
+          : NativeSelectableText(text),
+    );
     final content =
-        w.children.every(
+        runs.every(
           (run) =>
               run is a.Text &&
               run.whiteSpace != a.WhiteSpace.pre &&
@@ -1383,67 +1702,112 @@ h.Widget _primitive(
   if (w is a.ListMarker) {
     final size = h.MediaQuery.textScalerOf(context).scale(w.size);
     final color = h.Color(w.color.value);
+    final framed = w.circular || w.fill != null;
+    final cell = w.glyph.cell(t);
+    final bracketed = w.circular && cell != null;
+    final drawn =
+        cell != null || PixelIcon.forCharacter(t, w.glyph.character) != null;
     final marker = h.Container(
-      width: size,
+      width: bracketed ? null : size,
       height: size,
-      alignment: h.Alignment.center,
-      decoration: w.circular
+      alignment: bracketed ? null : h.Alignment.center,
+      decoration: w.fill != null
+          ? h.BoxDecoration(
+              color: h.Color(w.fill!.value),
+              border: h.Border.all(color: h.Color(w.line!.value), width: 2),
+            )
+          : w.circular && !drawn
           ? h.BoxDecoration(
               shape: h.BoxShape.circle,
               border: h.Border.all(color: color),
             )
           : null,
-      child: h.Text(
-        w.glyph.character,
-        textScaler: h.TextScaler.noScaling,
-        style: h.TextStyle(
-          fontFamily: 'ArcaneLucide',
-          package: 'arcane_ui_flutter',
-          height: 1,
-          fontSize: size * (w.circular ? .65 : .85),
-          color: color,
-          fontWeight: h.FontWeight.normal,
-          decoration: h.TextDecoration.none,
-        ),
-      ),
+      child: cell == null
+          ? h.MediaQuery.withNoTextScaling(
+              child: LucideMark(
+                w.glyph,
+                size: size * (framed ? .65 : .85),
+                color: color,
+              ),
+            )
+          // A character takes the size of the words it marks.
+          : h.Text(
+              w.circular ? '[$cell]' : cell,
+              textScaler: h.TextScaler.noScaling,
+              style: markStyle(cell).copyWith(
+                fontSize: size * (w.circular ? 7 / 9 : 2 / 3),
+                color: color,
+              ),
+            ),
     );
+    final h.Widget mark = cell != null && w.glyph.turns(t)
+        ? alongLine(context, marker)
+        : marker;
     return w.label == null
-        ? h.ExcludeSemantics(child: marker)
-        : h.Semantics(label: w.label, excludeSemantics: true, child: marker);
+        ? h.ExcludeSemantics(child: mark)
+        : h.Semantics(label: w.label, excludeSemantics: true, child: mark);
   }
-  if (w is a.ArcaneGlyph) {
-    return h.ExcludeSemantics(
-      child: h.Text(
-        w.character,
-        textScaler: h.TextScaler.noScaling,
-        style: h.TextStyle(
-          fontFamily: 'ArcaneLucide',
-          package: 'arcane_ui_flutter',
-          height: 1,
-          fontSize: w.size.pixels,
-          fontWeight: h.FontWeight.normal,
-          decoration: h.TextDecoration.none,
-        ),
-      ),
-    );
-  }
+  if (w is a.ArcaneGlyph) return LucideMark(w, size: w.size.pixels);
+  if (w is InkStars) return inkStars(w, t);
   if (w is a.Icon) {
     final ink = w.tint?.value ?? w.color?.resolve(p);
-    final catalogue = w.catalogueSize != null;
-    final icon = h.Text(
-      w.glyph,
-      semanticsLabel: w.label.isEmpty ? null : w.label,
-      textScaler: catalogue ? h.TextScaler.noScaling : null,
-      style: h.TextStyle(
-        fontSize: w.size,
-        fontFamily: catalogue ? 'ArcaneLucide' : null,
-        package: catalogue ? 'arcane_ui_flutter' : null,
-        fontWeight: catalogue ? h.FontWeight.normal : null,
-        height: catalogue ? 1 : null,
+    // No bundled face has the telephone recorder that stands for a search.
+    if (w.glyph == '\u2315') {
+      return LucideMark(
+        a.ArcaneIcon.search(),
+        size: w.size ?? 16,
         color: ink == null ? null : h.Color(ink),
+      );
+    }
+    final catalogue = w.catalogueSize != null;
+    final a.ArcaneGlyph? drawing = w.catalogue;
+    final cell = drawing?.cell(t);
+    h.Widget turned(h.Widget icon) =>
+        drawing != null && drawing.turns(t) ? alongLine(context, icon) : icon;
+    if (PixelIcon.forCharacter(t, w.glyph) case final pixels? when catalogue) {
+      return h.Semantics(
+        label: w.label.isEmpty ? null : w.label,
+        child: turned(
+          PixelIconMark(
+            pixels,
+            size: w.size ?? 16,
+            color: ink == null ? null : h.Color(ink),
+          ),
+        ),
+      );
+    }
+    // A sign keeps its size in controls that are set in mono.
+    final String? face =
+        !catalogue && t.controls.buttonStyle == a.ButtonStyleId.minimalism
+        ? t.font
+        : null;
+    final bool bitmap = !catalogue && a.isBitmapFace(t.font);
+    final double? size = w.size;
+    final h.Widget icon = WholePixels.when(
+      bitmap,
+      child: h.Text(
+        cell ?? w.glyph,
+        semanticsLabel: w.label.isEmpty ? null : w.label,
+        textScaler: catalogue && !isStudio(t) ? h.TextScaler.noScaling : null,
+        style:
+            (catalogue
+                    ? markStyle(cell)
+                    : h.TextStyle(
+                        fontFamily: face,
+                        fontFamilyFallback: faceFallback(face),
+                      ))
+                .copyWith(
+                  fontSize: bitmap && size != null
+                      ? a.crispSize(t.font, size)
+                      : size,
+                  // A sign never makes a compact control taller.
+                  height: !catalogue && isStudio(t) ? 1 : null,
+                  color: ink == null ? null : h.Color(ink),
+                ),
       ),
     );
-    return w.label.isEmpty ? h.ExcludeSemantics(child: icon) : icon;
+    final h.Widget mark = turned(icon);
+    return w.label.isEmpty ? h.ExcludeSemantics(child: mark) : mark;
   }
   if (w is a.ArcaneSkeleton) return nativeSkeleton(context, w, t);
   if (w is a.ArcaneSeparator) return nativeSeparator(w, t, render);
@@ -1466,26 +1830,34 @@ h.Widget _primitive(
                 w.ariaLabel ?? 'link',
                 navigate: w.onNavigate,
               );
-    final padding =
-        _insets(w.padding) ?? h.EdgeInsets.all(style?.padding ?? t.gap * 1.5);
+    final h.EdgeInsets? room = _insets(w.padding);
+    final padding = room != null
+        ? cardInsets(style, room)
+        : h.EdgeInsets.all(
+            style?.ascii == true && h.MediaQuery.sizeOf(context).width <= 500
+                ? 18.4
+                : style?.padding ?? t.gap * 1.5,
+          );
     final borderWidth = style?.border ?? w.outlineWidth(t);
-    final stylesheet = t.controls?.buttonStyle != null;
-    // Material paints its border over the child. Flat stylesheet cards
-    // also need to reserve that inset when they specify their own colors.
-    final insetBorder =
-        style != null || (stylesheet && w.variant == a.CardVariant.flat);
-    final textStyle = stylesheet
-        ? h.Theme.of(context).textTheme.bodyMedium?.copyWith(letterSpacing: 0)
+    // The outline lies over the child. Flat cards also need to reserve that
+    // inset when they specify their own colors.
+    final insetBorder = style != null || w.variant == a.CardVariant.flat;
+    // A clip along the shape would cut into an ink frame, into the outline of
+    // a slab and into a fine edge.
+    final bool fine = style?.studio == true;
+    final bool innerClip =
+        w.clipContent && (inkedCard(style) || style?.brutal == true || fine);
+    final h.Color? hoverFill =
+        style != null && style.classic && action != null && fill.a == 1
+        ? h.Color(style.hoverBackground)
         : null;
-    h.Widget buildFace(a.Widget content) => h.Material(
-      // The component stylesheets specify normal tracking for card labels.
-      // Retain Material's default tracking outside those stylesheets.
-      textStyle: textStyle,
-      clipBehavior: w.clipContent ? h.Clip.antiAlias : h.Clip.none,
-      color: fill,
-      shape: h.RoundedRectangleBorder(
-        borderRadius: radius,
-        side: borderWidth == 0
+    h.Widget buildFace(a.Widget content, {h.Color? tint}) {
+      final h.OutlinedBorder shape = cardShape(
+        t,
+        style,
+        tint ?? fill,
+        radius,
+        borderWidth == 0
             ? h.BorderSide.none
             : h.BorderSide(
                 color: h.Color(
@@ -1493,14 +1865,45 @@ h.Widget _primitive(
                 ),
                 width: borderWidth,
               ),
-      ),
-      child: h.Padding(
-        padding: insetBorder
-            ? padding + h.EdgeInsets.all(borderWidth)
-            : padding,
-        child: render(content),
-      ),
-    );
+      );
+      final h.EdgeInsetsGeometry inset = insetBorder
+          ? shape.dimensions
+          : h.EdgeInsets.zero;
+      final h.Widget body = render(content);
+      // A row would center its words in a card that is stretched.
+      final h.Widget child = w.child is a.Align
+          ? body
+          : h.ConstraintsTransformBox(
+              constraintsTransform: (h.BoxConstraints room) =>
+                  room.copyWith(minHeight: 0),
+              alignment: h.AlignmentDirectional.topStart,
+              child: body,
+            );
+      return ShapedBox(
+        clip: w.clipContent && !innerClip ? h.Clip.antiAlias : h.Clip.none,
+        color: hoverFill == null ? tint ?? fill : h.Colors.transparent,
+        shape: shape,
+        child: h.DefaultTextStyle(
+          style: h.Theme.of(context).textTheme.bodyMedium!
+              .copyWith(letterSpacing: 0),
+          child: innerClip
+              ? h.Padding(
+                  padding: inset,
+                  child: h.ClipRRect(
+                    borderRadius: fine
+                        ? h.BorderRadius.circular(
+                            math.max(0, style!.radius - borderWidth),
+                          )
+                        : h.BorderRadius.zero,
+                    clipBehavior: fine ? h.Clip.antiAlias : h.Clip.hardEdge,
+                    child: h.Padding(padding: padding, child: child),
+                  ),
+                )
+              : h.Padding(padding: padding.add(inset), child: child),
+        ),
+      );
+    }
+
     final face = buildFace(style?.content(w) ?? w.content);
     final feedback = w.feedbackChild;
     final card = action == null && w.ariaLabel == null
@@ -1516,13 +1919,41 @@ h.Widget _primitive(
                 : SurfaceAction(
                     theme: t,
                     fill: fill,
+                    hoverFill: hoverFill,
                     card: w.variant,
+                    lip: style == null || style.shadows.isEmpty
+                        ? 0
+                        : style.shadows.first.offsetY,
                     parentPaintsFace: FlexiTile.owns(context, w),
+                    ruled: style?.ruled ?? false,
                     feedbackChild: feedback == null
                         ? null
                         : () => ActionContent(child: buildFace(feedback())),
                     restingOffset: w.restingOffset,
                     feedbackOffset: w.feedbackOffset,
+                    face: style != null && style.studio && feedback == null
+                        ? (context, states) => studioCard(
+                            t,
+                            states,
+                            hover: h.Color(style.hoverBackground),
+                            radius: style.radius,
+                            face: (tint) => ActionContent(
+                              child: buildFace(style.content(w), tint: tint),
+                            ),
+                          )
+                        : inkedCard(style)
+                        ? (context, states) => comicCard(
+                            context,
+                            t,
+                            states,
+                            face: (tint) => ActionContent(
+                              child: buildFace(
+                                style?.content(w) ?? w.content,
+                                tint: tint,
+                              ),
+                            ),
+                          )
+                        : null,
                     onTap: action,
                     borderRadius: radius,
                     child: ActionContent(child: face),
@@ -1554,21 +1985,29 @@ h.Widget _primitive(
       child: surface,
     );
   }
-  if (w is a.ArcaneFieldSet) return fieldSet(context, w, render);
+  if (w is a.ArcaneFieldSet) return fieldSet(context, w, render, t);
   if (w is a.ArcaneFieldLegend) {
+    if (classicGroups(t)) {
+      return WholePixels.words(
+        h.Text(w.text, style: FieldSkin(t, a.ButtonSize.md).caption),
+      );
+    }
+    final a.FieldFace? face = t.fieldFace(a.ButtonSize.md);
+    final (:double size, :int weight) = w.lettering(t);
     return h.Text(
       w.text,
       style: h.TextStyle(
-        fontWeight: h.FontWeight.w600,
-        fontSize: w.variant == a.FieldLegendVariant.legend
-            ? t.bodySize * 1.125
-            : t.bodySize,
+        fontFamily: face?.labelFont,
+        fontFamilyFallback: face == null ? null : faceFallback(face.labelFont),
+        fontWeight: h.FontWeight.values[weight ~/ 100 - 1],
+        fontSize: size,
+        height: isStudio(t) ? (size * 1.4).roundToDouble() / size : null,
       ),
     );
   }
   if (w is a.ArcaneFormField) return NativeField(w, render);
   if (w is a.FieldLayout) {
-    return fieldLayout(w, render, t);
+    return fieldLayout(context, w, render, t);
   }
   if (w is a.ArcaneFieldLabel) {
     return fieldLabel(
@@ -1582,18 +2021,22 @@ h.Widget _primitive(
   if (w is a.ArcaneFieldDescription) {
     if (w.child != null) return render(w.child!);
     final face = t.fieldFace(a.ButtonSize.md);
-    return h.Text(
-      w.text!,
-      style: face == null
-          ? h.TextStyle(color: h.Color(p.muted))
-          : h.TextStyle(
-              color: h.Color(face.descriptionInk),
-              fontWeight:
-                  h.FontWeight.values[face.descriptionWeight ~/ 100 - 1],
-              fontSize: face.descriptionSize,
-              height: 1.5,
-              letterSpacing: 0,
-            ),
+    return WholePixels.when(
+      a.isBitmapFace(t.font),
+      child: h.Text(
+        w.text!,
+        style: face == null
+            ? h.TextStyle(color: h.Color(p.muted))
+            : h.TextStyle(
+                color: h.Color(face.descriptionInk),
+                fontWeight:
+                    h.FontWeight.values[face.descriptionWeight ~/ 100 - 1],
+                fontSize: face.descriptionSize,
+                fontStyle: face.descriptionItalic ? h.FontStyle.italic : null,
+                height: 1.5,
+                letterSpacing: 0,
+              ),
+      ),
     );
   }
   if (w is a.ArcaneFieldError) {
@@ -1603,37 +2046,40 @@ h.Widget _primitive(
       container: true,
       child: w.child != null
           ? render(w.child!)
-          : h.Text(
+          : FieldNote(
+              FieldSkin(t, a.ButtonSize.md),
               w.messages.join('\n'),
-              style: h.TextStyle(
-                color: h.Color(p.textInk(p.fill(a.ButtonVariant.destructive))),
-              ),
+              error: true,
             ),
     );
   }
   if (w is a.ArcaneStatusBadge) {
     final face = LabelFace.badge(t, w);
-    if (face != null) return themedBadge(w, face, render);
+    if (face != null) return themedBadge(w, face, t, render);
     return statusBadge(w, t, render);
   }
   if (w is a.ToastStack) return NativeToastStack(w, render);
   if (w is a.ToastSurface) {
-    return NativeToast(w, render(w.content), reducedMotion: t.reducedMotion);
+    final note = render(w.content);
+    return NativeToast(
+      w,
+      isHouse(t) ? houseLift(t, note) : note,
+      reducedMotion: t.reducedMotion,
+    );
   }
   if (w is a.AlertBody) {
-    final face = AlertFace.resolve(t, w.alert);
+    final face = AlertFace.resolve(t, w);
     if (face != null) return themedAlert(w, face, render);
     return inlineAlert(w, t, render);
   }
-  if (w is a.Badge) {
-    return h.Align(
-      alignment: h.Alignment.centerLeft,
-      child: h.Chip(label: h.Text(w.label)),
-    );
-  }
   if (w is a.DisclosureContent) {
-    final tree = t.controls?.buttonStyle != null;
-    final branchWidth = tree ? 12.0 : 14.0;
+    if (t.controls.buttonStyle == a.ButtonStyleId.ascii && w.showTreeLines) {
+      return disclosureBranch(
+        context,
+        disclosureText(context, w.child, render(w.child)),
+        h.Color(p.roles?.border ?? p.muted),
+      );
+    }
     return h.Stack(
       fit: h.StackFit.passthrough,
       children: [
@@ -1645,15 +2091,15 @@ h.Widget _primitive(
         ),
         if (w.showTreeLines)
           h.PositionedDirectional(
-            start: tree ? 8 : 4,
+            start: 8,
             top: 0,
             bottom: 0,
-            width: branchWidth,
+            width: 12,
             child: h.IgnorePointer(
               child: h.Center(
                 child: h.ColoredBox(
-                  color: h.Color(tree ? p.roles?.border ?? p.muted : p.muted),
-                  child: h.SizedBox(width: branchWidth, height: 1),
+                  color: h.Color(p.roles?.border ?? p.muted),
+                  child: const h.SizedBox(width: 12, height: 1),
                 ),
               ),
             ),
@@ -1663,7 +2109,7 @@ h.Widget _primitive(
   }
   if (w is a.DisclosureTrigger) {
     if (w.face != null) {
-      return styledDisclosureTrigger(w, t, render, groupDisabled);
+      return styledDisclosureTrigger(context, w, t, render, groupDisabled);
     }
     final filled = w.variant == a.DisclosureVariant.filled;
     return h.MergeSemantics(
@@ -1715,6 +2161,9 @@ h.Widget _primitive(
   }
   if (w is a.ControlGroup) {
     final scope = a.ArcaneFieldScope.forControl(c, w);
+    final h.Widget group = render(
+      w is ToggleRow && coarsePointer(context) ? w.touch ?? w.child : w.child,
+    );
     return h.Semantics(
       identifier: w.id ?? scope?.identifier,
       container: true,
@@ -1725,7 +2174,16 @@ h.Widget _primitive(
       validationResult: scope?.invalid == true
           ? SemanticsValidationResult.invalid
           : SemanticsValidationResult.none,
-      child: render(w.child),
+      child: w is ToggleRow
+          ? h.Align(
+              alignment: h.AlignmentDirectional.centerStart,
+              widthFactor: 1,
+              heightFactor: 1,
+              child: group,
+            )
+          : w is CalendarGroup
+          ? MonthFocus(child: GrownMarks(child: group))
+          : group,
     );
   }
   if (w is a.ArcaneRadioGroup) {
@@ -1738,11 +2196,53 @@ h.Widget _primitive(
               .firstOrNull
               ?.$1;
     final framed = w.variant != a.RadioGroupVariant.standard;
-    final face = ChoiceFace.resolve(t, ChoiceKind.radio, w.size, w.color);
+    final face = ChoiceFace(
+      t,
+      ChoiceKind.radio,
+      w.size,
+      w.color,
+      zoom: ChoiceFace.zoomOf(context),
+    );
+    final bool invalid = w.error != null || scope?.invalid == true;
+    final FieldSkin skin = FieldSkin(t, w.size.buttonSize);
     h.Widget radioTile(int index) {
       final option = w.options[index];
       final enabled = !groupDisabled && w.enabledAt(index);
-      final standard = !framed && face != null;
+      Paper frame({
+        bool hover = false,
+        bool held = false,
+        bool focused = false,
+      }) => choiceCard(
+        face,
+        selected: index == selected,
+        invalid: invalid,
+        enabled: enabled,
+        hover: hover,
+        held: held,
+        focused: focused,
+      );
+      final Paper? card = framed ? frame() : null;
+      // The edge grows inwards when the option is chosen or rejected.
+      final h.EdgeInsets edge = framed
+          ? choiceCard(
+              face,
+              selected: false,
+              invalid: false,
+              enabled: enabled,
+            ).insets
+          : h.EdgeInsets.zero;
+      final h.EdgeInsets padding = framed
+          ? face.cardInsets(edge, roomy: w.variant == a.RadioGroupVariant.cards)
+          : h.EdgeInsets.zero;
+      final (:h.Widget? title, :h.Widget? note) = face.captions(
+        context,
+        option.label,
+        option.description,
+        enabled,
+        gap: face.descriptionGap,
+        chosen: framed && index == selected,
+        on: card,
+      );
       final radio = h.RadioListTile<int>(
         overlayColor: noOverlay,
         value: index,
@@ -1750,115 +2250,155 @@ h.Widget _primitive(
             ? FieldTarget.of(context)
             : null,
         enabled: enabled,
-        activeColor: face == null ? h.Color(w.ink(p)) : h.Colors.transparent,
-        fillColor: face == null ? null : noOverlay,
-        radioSide: face == null ? null : h.BorderSide.none,
-        radioBackgroundColor: face == null ? null : noOverlay,
-        minLeadingWidth: face?.slot,
-        horizontalTitleGap: face?.gap,
-        minTileHeight: standard
-            ? face.radioHeight(enabled)
-            : face == null
-            ? null
-            : 48,
-        minVerticalPadding: standard ? face.radioPadding : null,
-        titleAlignment: face == null ? null : h.ListTileTitleAlignment.center,
+        activeColor: h.Colors.transparent,
+        fillColor: noOverlay,
+        radioSide: h.BorderSide.none,
+        radioBackgroundColor: noOverlay,
+        minLeadingWidth: face.slot,
+        horizontalTitleGap: face.gap,
+        // Desktop density would take 4px from the gap before the label.
+        visualDensity: h.VisualDensity.standard,
+        minTileHeight: card == null
+            ? face.radioHeight
+            : face.cardHeight(edge, padding),
+        minVerticalPadding: card == null ? face.radioPadding : 0,
+        titleAlignment: h.ListTileTitleAlignment.center,
         radioScaleFactor: switch (w.size) {
           a.ComponentSize.sm => .875,
           a.ComponentSize.md => 1,
           a.ComponentSize.lg => 1.25,
         },
-        title:
-            face?.caption(context, option.label, enabled) ??
-            h.Text(option.label),
-        subtitle: option.description == null
-            ? null
-            : h.Padding(
-                padding: h.EdgeInsets.only(
-                  top: standard ? face.descriptionGap : 0,
-                ),
-                child:
-                    face?.caption(
-                      context,
-                      option.description!,
-                      enabled,
-                      description: true,
-                    ) ??
-                    h.Text(option.description!),
-              ),
+        title: title,
+        subtitle: note,
         secondary: option.icon == null ? null : render(option.icon!),
-        contentPadding: h.EdgeInsets.symmetric(
-          horizontal: framed ? 10 : 0,
-          vertical: w.variant == a.RadioGroupVariant.cards ? 6 : 0,
-        ),
-        shape: framed
-            ? h.RoundedRectangleBorder(
-                borderRadius: radius,
-                side: h.BorderSide(
-                  color: h.Color(index == selected ? p.ink : p.muted),
-                ),
-              )
-            : null,
+        contentPadding: padding,
       );
-      final tile = choiceSurface(radio);
+      final h.Widget tile = face.decorate(
+        choiceSurface(radio),
+        selected: selected == index,
+        enabled: enabled,
+        // The note in a Win95 group box names what is missing.
+        invalid: invalid && (framed ? face.ascii : !face.classic),
+        hasDescription: option.description != null,
+        padding: padding,
+        ground: card?.fill,
+      );
       return FieldFeedback(
         key: h.ValueKey(option.value),
         theme: t,
         enabled: enabled,
-        child:
-            face?.decorate(
-              tile,
-              selected: selected == index,
-              enabled: enabled,
-              hasDescription: option.description != null,
-              inset: framed ? 10 : 0,
-            ) ??
-            tile,
+        onMark: face.comic || face.onMark && card == null,
+        // Neubrutalism marks the square and Win95 the label.
+        focused: face.brutal || face.classic ? false : null,
+        ringOutset: card == null ? 5 : 0,
+        fill: card?.fill,
+        child: card == null
+            ? tile
+            : h.Builder(
+                builder: (context) {
+                  final ControlTouch? touch = ControlTouch.of(context);
+                  final Paper paper = frame(
+                    hover: touch?.hover ?? false,
+                    held: touch?.held ?? false,
+                    focused: touch?.focused ?? false,
+                  );
+                  return h.DecoratedBox(
+                    decoration: h.ShapeDecoration(
+                      color: paper.fill,
+                      shape: paper.shape,
+                    ),
+                    child: tile,
+                  );
+                },
+              ),
       );
     }
 
     final tiles = List<h.Widget>.generate(w.options.length, radioTile);
+    final h.Widget? title = w.label == null
+        ? null
+        : WholePixels.words(
+            h.Text(
+              w.required ? '${w.label} *' : w.label!,
+              semanticsLabel: w.label,
+              style: skin.caption,
+            ),
+          );
+    final bool boxed = title != null && classicGroups(t);
+    final bool inLine =
+        tiles.length == 1 && !framed ||
+        w.layout == a.RadioGroupLayout.horizontal;
+    final h.Widget group = h.Column(
+      crossAxisAlignment: inLine || face.classic && tiles.length == 1
+          ? h.CrossAxisAlignment.start
+          : h.CrossAxisAlignment.stretch,
+      mainAxisSize: h.MainAxisSize.min,
+      spacing: w.gap,
+      children: [
+        if (!boxed) ?title,
+        if (inLine)
+          h.Wrap(
+            spacing: framed ? w.gap : math.max(w.gap, 16),
+            runSpacing: w.gap,
+            crossAxisAlignment: face.brutal || face.classic || face.neon
+                ? h.WrapCrossAlignment.center
+                : h.WrapCrossAlignment.start,
+            children: <h.Widget>[
+              for (final h.Widget tile in tiles)
+                HugLabel(trailingGap: 0, slot: face.slot, child: tile),
+            ],
+          )
+        else if (w.layout == a.RadioGroupLayout.vertical)
+          ...tiles
+        else
+          h.LayoutBuilder(
+            builder: (context, bounds) {
+              final width = bounds.hasBoundedWidth
+                  ? bounds.maxWidth
+                  : h.MediaQuery.sizeOf(context).width;
+              final limit = w.gridColumns;
+              final wanted = h.MediaQuery.textScalerOf(context).scale(150);
+              final count = ((width + w.gap) / (wanted + w.gap)).floor().clamp(
+                1,
+                limit < 1 ? 1 : limit,
+              );
+              final tileWidth = (width - w.gap * (count - 1)) / count;
+              return h.Wrap(
+                spacing: w.gap,
+                runSpacing: w.gap,
+                children: [
+                  for (final tile in tiles)
+                    h.SizedBox(width: tileWidth, child: tile),
+                ],
+              );
+            },
+          ),
+        if (w.helperText case final help?) FieldNote(skin, help),
+        if (w.error case final error?) FieldNote(skin, error, error: true),
+      ],
+    );
     final radio = h.RadioGroup<int>(
       groupValue: selected,
       onChanged: w.select,
-      child: h.Column(
-        crossAxisAlignment: h.CrossAxisAlignment.stretch,
-        mainAxisSize: h.MainAxisSize.min,
-        spacing: w.gap,
-        children: [
-          if (w.label != null) h.Text(w.required ? '${w.label} *' : w.label!),
-          if (w.layout == a.RadioGroupLayout.vertical)
-            ...tiles
-          else
-            h.LayoutBuilder(
-              builder: (context, bounds) {
-                final width = bounds.hasBoundedWidth
-                    ? bounds.maxWidth
-                    : h.MediaQuery.sizeOf(context).width;
-                final limit = w.layout == a.RadioGroupLayout.grid
-                    ? w.gridColumns
-                    : tiles.length;
-                final wanted = h.MediaQuery.textScalerOf(context).scale(150);
-                final count = ((width + w.gap) / (wanted + w.gap))
-                    .floor()
-                    .clamp(1, limit < 1 ? 1 : limit);
-                final tileWidth = (width - w.gap * (count - 1)) / count;
-                return h.Wrap(
-                  spacing: w.gap,
-                  runSpacing: w.gap,
-                  children: [
-                    for (final tile in tiles)
-                      h.SizedBox(width: tileWidth, child: tile),
-                  ],
-                );
-              },
-            ),
-          if (w.helperText != null)
-            h.Text(w.helperText!, style: h.TextStyle(color: h.Color(p.muted))),
-          if (w.error != null)
-            h.Semantics(liveRegion: true, child: h.Text(w.error!)),
-        ],
-      ),
+      child: boxed
+          ? GroupBox(
+              palette: face.palette,
+              title: title,
+              alert: invalid ? skin.alert : null,
+              child: group,
+            )
+          : invalid && classicGroups(t)
+          // An error stands around the choices when they have no box.
+          ? h.DecoratedBox(
+              decoration: h.BoxDecoration(
+                border: h.Border.all(color: skin.alert, width: 2),
+              ),
+              child: h.Padding(
+                padding: const h.EdgeInsets.all(12),
+                child: group,
+              ),
+            )
+          : group,
     );
     if (w.id == null && scope == null) return radio;
     return h.Semantics(
@@ -1892,23 +2432,31 @@ h.Widget _primitive(
     a.VoidCallback? overrideAction,
   }) {
     final scope = a.ArcaneFieldScope.forControl(c, w);
-    final action = groupDisabled || inactive
+    final a.VoidCallback? press = groupDisabled || inactive
         ? null
         : overrideAction ?? w.action(c);
+    final a.VoidCallback? action = w is a.ClearButton
+        ? FieldTarget.clearing(context, press)
+        : press;
     final button = _button(
       context,
       w,
       t,
       render,
       groupDisabled || inactive,
-      focusNode: focusNode ?? (scope == null ? null : FieldTarget.of(context)),
+      focusNode:
+          focusNode ??
+          (scope == null && w is! a.ChoiceTrigger
+              ? null
+              : FieldTarget.of(context)),
       action: action,
     );
     if (w.destination == null && w.id == null && scope == null) return button;
     return h.MergeSemantics(
       child: h.Semantics(
         identifier: w.id ?? scope?.identifier,
-        label: scope?.label?.text,
+        // A picker already says the label of its field ahead of its value.
+        label: w is a.ChoiceTrigger ? null : scope?.label?.text,
         hint: scope?.hint,
         validationResult: scope?.invalid == true
             ? SemanticsValidationResult.invalid
@@ -1924,17 +2472,50 @@ h.Widget _primitive(
           ComboboxControl(:final trigger, :final panel, :final children)) {
     final scope = a.ArcaneFieldScope.forControl(c, trigger);
     final disabled = groupDisabled || scope?.disabled == true;
+    final FieldSkin skin = FieldSkin(t, trigger.size, select: true);
+    final a.PickerFace? face = trigger.face;
+    // Text before the trigger names it, text after it reports an error.
+    h.Widget part(a.Widget item, {required bool leading}) => h.Padding(
+      padding: leading
+          ? h.EdgeInsets.only(bottom: skin.captionGap)
+          : h.EdgeInsets.only(
+              top: item is a.Button
+                  ? 6
+                  : a.PickerFace.spacing(face, note: true),
+            ),
+      child: item is a.Button
+          ? LabelWidth(child: render(item))
+          : item is! a.Text
+          ? render(item)
+          : leading
+          ? WholePixels.words(h.Text(item.data, style: skin.caption))
+          : FieldNote(skin, item.data, error: true),
+    );
+    final int start = children.indexOf(trigger);
+    if (face == null) {
+      return h.Column(
+        mainAxisSize: h.MainAxisSize.min,
+        crossAxisAlignment: h.CrossAxisAlignment.stretch,
+        children: [
+          for (final item in children.take(start)) part(item, leading: true),
+          for (final item in children.skip(start))
+            item == trigger || item == panel
+                ? render(item)
+                : part(item, leading: false),
+        ],
+      );
+    }
     return h.Column(
       mainAxisSize: h.MainAxisSize.min,
       crossAxisAlignment: h.CrossAxisAlignment.stretch,
       children: [
         NativePicker(
-          face: trigger.face!,
+          face: face,
           panel: panel,
           footer: w is ComboboxControl ? w.footer : null,
           render: render,
           disabled: disabled,
-          fieldFocus: scope == null ? null : FieldTarget.of(context),
+          focus: FieldTarget.of(context)!,
           focusCalendar: _focusCalendarDay,
           button: (node) => renderButton(
             trigger,
@@ -1944,7 +2525,7 @@ h.Widget _primitive(
           ),
         ),
         for (final extra in children)
-          if (extra != trigger && extra != panel) render(extra),
+          if (extra != trigger && extra != panel) part(extra, leading: false),
       ],
     );
   }
@@ -1969,21 +2550,18 @@ h.Widget _primitive(
   if (w is a.SliderTrack) {
     final slider = w.slider;
     final scope = a.ArcaneFieldScope.forControl(c, w);
-    final theme = h.SliderTheme.of(context).copyWith(
-      trackHeight: slider.thickness,
-      tickMarkShape: slider.showSteps ? null : h.SliderTickMarkShape.noTickMark,
-      rangeTickMarkShape: slider.showSteps
-          ? null
-          : const h.RoundRangeSliderTickMarkShape(tickMarkRadius: 0),
-    );
-    final color = h.Color(slider.color(p));
+    final face = SliderFace.of(t, slider);
     if (slider.isRange) {
-      return h.SliderTheme(
-        data: theme,
-        child: NativeRangeSlider(slider, scope, color, groupDisabled, theme: t),
+      return NativeRangeSlider(
+        slider,
+        scope,
+        groupDisabled,
+        theme: t,
+        face: face,
       );
     }
-    final face = MeterFace.slider(t, slider);
+    final enabled =
+        !groupDisabled && !slider.disabled && slider.onChanged != null;
     final control = h.Slider(
       overlayColor: noOverlay,
       focusNode: scope == null ? null : FieldTarget.of(context),
@@ -1991,12 +2569,9 @@ h.Widget _primitive(
       min: slider.min,
       max: slider.max,
       divisions: slider.divisions,
-      activeColor: color,
       semanticFormatterCallback: (n) =>
           slider.ariaValueText ?? slider.format(n),
-      onChanged: groupDisabled || slider.disabled || slider.onChanged == null
-          ? null
-          : slider.change,
+      onChanged: enabled ? slider.change : null,
     );
     return h.Semantics(
       identifier: slider.id ?? scope?.identifier,
@@ -2005,55 +2580,35 @@ h.Widget _primitive(
       validationResult: scope?.invalid == true
           ? SemanticsValidationResult.invalid
           : SemanticsValidationResult.none,
-      child: h.SliderTheme(
-        data: theme,
-        child: face != null
-            ? MeterSlider(face, control)
-            : FieldFeedback(
-                tracksDrag: true,
-                theme: t,
-                enabled:
-                    !groupDisabled &&
-                    !slider.disabled &&
-                    slider.onChanged != null,
-                child: control,
-              ),
+      child: SliderFrame(
+        theme: t,
+        face: face,
+        enabled: enabled,
+        invalid: scope?.invalid == true,
+        run: (
+          from: 0,
+          to: (slider.effectiveValue - slider.min) / (slider.max - slider.min),
+        ),
+        control: control,
       ),
     );
   }
   if (w is a.ArcaneLoadingSpinner) {
     final paused = t.reducedMotion || h.MediaQuery.disableAnimationsOf(context);
-    final face = MeterFace.resolve(t);
-    if (face != null && w.color == null && w.size == null) {
-      return MeterSpinner(face, w.label, paused);
-    }
-    final indicator = h.CircularProgressIndicator(
-      value: paused ? .75 : null,
-      strokeWidth: (w.diameter / 8).clamp(0.0, 3.0),
-      strokeAlign: -1,
-      color: h.Color(w.color?.value ?? p.progressInk(p.accent)),
-      backgroundColor: h.Color(p.progressTrack),
-    );
-    return h.Semantics(
-      label: w.label,
-      liveRegion: true,
-      excludeSemantics: true,
-      child: h.Align(
-        widthFactor: 1,
-        heightFactor: 1,
-        child: h.SizedBox.square(
-          dimension: w.diameter,
-          child: paused ? indicator : VisibleTickerMode(child: indicator),
-        ),
-      ),
+    return MeterSpinner(
+      face: MeterFace.spinner(t, w),
+      spinner: w,
+      theme: t,
+      paused: paused,
     );
   }
   if (w is a.ArcaneKbd) {
     final face = LabelFace.keycap(t, w);
-    if (face != null) return themedShortcut(w, face);
+    if (face != null) return themedShortcut(w, face, t);
     final outlined = w.variant != a.KbdStyle.flat;
     final style = h.TextStyle(
-      fontFamily: 'monospace',
+      fontFamily: 'Hack',
+      fontFamilyFallback: faceFallback('Hack'),
       color: h.Color(p.ink),
       fontSize: w.fontSize,
     );
@@ -2074,7 +2629,9 @@ h.Widget _primitive(
                 color: w.variant == a.KbdStyle.outline
                     ? null
                     : h.Color(p.background),
-                border: outlined ? h.Border.all(color: h.Color(p.muted)) : null,
+                border: outlined
+                    ? crisp(t, h.Border.all(color: h.Color(p.muted)))
+                    : null,
                 borderRadius: h.BorderRadius.circular(t.radius.clamp(0.0, 5.0)),
                 boxShadow: w.variant == a.KbdStyle.raised
                     ? [
@@ -2092,71 +2649,66 @@ h.Widget _primitive(
       ),
     );
   }
+  if (w is a.ProgressBar) {
+    if (MeterBar.of(t, w) case final bar?) return render(bar);
+  }
+  if (w is a.ProgressBar && w.indeterminate) {
+    return BusyBar(
+      bar: w,
+      theme: t,
+      paused: t.reducedMotion || h.MediaQuery.disableAnimationsOf(context),
+    );
+  }
   if (w is MeterBar) return meterBar(w);
   if (w is a.ArcaneCircularProgress) {
-    final face = MeterFace.resolve(t);
-    if (face != null && w.fillColor == null && w.trackColor == null) {
-      return meterCircle(w, face);
-    }
+    final face = MeterFace.circle(t, w);
+    if (face != null) return meterCircle(w, face);
     final diameter = w.size;
     return h.Semantics(
       label: w.label ?? 'Progress',
       value: w.percentage,
       excludeSemantics: true,
-      child: h.Center(
-        child: h.SizedBox.square(
-          dimension: diameter,
-          child: h.Stack(
-            fit: h.StackFit.expand,
-            children: [
-              h.CircularProgressIndicator(
-                value: w.amount,
-                strokeWidth: w.strokeWidth,
-                strokeAlign: -1,
-                color: h.Color(w.fillColor?.value ?? p.progressInk(p.accent)),
-                backgroundColor: h.Color(
-                  w.trackColor?.value ?? p.progressTrack,
-                ),
-              ),
-              if (w.showPercentage)
-                h.Padding(
-                  padding: h.EdgeInsets.all(w.strokeWidth + 2),
-                  child: h.FittedBox(
-                    fit: h.BoxFit.scaleDown,
-                    child: h.Text(w.percentage),
-                  ),
-                ),
-            ],
+      child: h.Align(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: WordRing(
+          side: diameter,
+          words: w.showPercentage ? 16 : null,
+          child: RingGauge(
+            value: w.amount,
+            stroke: w.strokeWidth,
+            color: h.Color(w.fillColor?.value ?? p.progressInk(p.accent)),
+            track: h.Color(w.trackColor?.value ?? p.progressTrack),
+            child: w.showPercentage
+                ? h.Padding(
+                    padding: h.EdgeInsets.all(w.strokeWidth + 2),
+                    child: h.FittedBox(
+                      fit: h.BoxFit.scaleDown,
+                      child: h.Text(w.percentage),
+                    ),
+                  )
+                : null,
           ),
         ),
       ),
     );
   }
   if (w is a.ProgressBar) {
-    final paused =
-        w.indeterminate &&
-        (t.reducedMotion || h.MediaQuery.disableAnimationsOf(context));
-    final bar = h.LinearProgressIndicator(
-      value: paused
-          ? .4
-          : w.indeterminate
-          ? null
-          : w.value,
+    return LevelBar(
+      value: w.value,
+      label: w.label,
+      height: w.height ?? 8,
+      radius:
+          w is a.ChartBar &&
+              t.controls.buttonStyle != a.ButtonStyleId.shadcn &&
+              !isStudio(t)
+          ? 0
+          : t.radius,
+      rounded: t.controls.buttonStyle == a.ButtonStyleId.shadcn,
+      hairline: isStudio(t),
       color: h.Color(w.indicatorColor ?? p.progressInk(p.accent)),
-      backgroundColor: h.Color(w.trackColor ?? p.progressTrack),
-      minHeight: w.height,
-      semanticsLabel: w.label,
+      track: h.Color(w.trackColor ?? p.progressTrack),
     );
-    return paused
-        ? h.Semantics(
-            label: w.label,
-            value: 'In progress',
-            excludeSemantics: true,
-            child: bar,
-          )
-        : w.indeterminate
-        ? VisibleTickerMode(child: bar)
-        : bar;
   }
   if (w is a.OtpSlots) {
     final scope = a.ArcaneFieldScope.forControl(c, w);
@@ -2171,19 +2723,23 @@ h.Widget _primitive(
   }
   if (w is a.TextInput) {
     final scope = a.ArcaneFieldScope.forControl(c, w);
-    return fieldSemantics(
-      scope,
-      _Input(
-        w,
-        render,
-        t,
-        groupDisabled,
-        scope == null ? null : FieldTarget.of(context),
+    return _Input(
+      w,
+      render,
+      t,
+      groupDisabled,
+      scope == null ? null : FieldTarget.of(context),
+      invalid: scope?.invalid == true,
+      action: a.FieldAction.of(c),
+      semantics: (h.Widget field) => fieldSemantics(
+        scope,
+        field,
+        identifier: w.id,
+        required: w.required,
+        error: w.error,
+        hasLabel: w.label != null,
+        name: w.name,
       ),
-      identifier: w.id,
-      required: w.required,
-      error: w.error,
-      hasLabel: w.label != null,
     );
   }
   if (w is a.Checkbox) {
@@ -2191,75 +2747,85 @@ h.Widget _primitive(
     final change = groupDisabled || scope?.disabled == true
         ? null
         : w.onChanged;
-    final face = ChoiceFace.resolve(
+    final SegmentFace? segments = w is a.ToggleSwitch
+        ? SegmentFace.resolve(t, w, invalid: scope?.invalid == true)
+        : null;
+    final face = ChoiceFace(
       t,
       w is a.ToggleSwitch ? ChoiceKind.toggle : ChoiceKind.checkbox,
       w.size,
       w.color,
+      zoom: ChoiceFace.zoomOf(context),
     );
-    final color = w.color.ink(p);
-    final active = h.Color(color);
-    final mark = h.Color(
-      a.contrastRatio(color, 0xffffffff) >= 4.5 ? 0xffffffff : 0xff000000,
-    );
-    final padding = face != null && w is! a.ToggleSwitch
+    final padding = w is! a.ToggleSwitch
         ? context
                   .dependOnInheritedWidgetOfExactType<CheckboxInsets>()
                   ?.padding ??
               h.EdgeInsets.zero
         : h.EdgeInsets.zero;
-    final title = w.label.isEmpty
-        ? null
-        : face?.caption(
-                context,
-                w.label,
-                change != null,
-                semanticsLabel: w.ariaLabel,
-              ) ??
-              h.Text(w.label, semanticsLabel: w.ariaLabel);
-    final subtitle = w.description == null
-        ? null
-        : face?.caption(
-                context,
-                w.description!,
-                change != null,
-                description: true,
-              ) ??
-              h.Text(w.description!);
+    final (:h.Widget? title, note: h.Widget? subtitle) = face.captions(
+      context,
+      w.label,
+      w.description,
+      change != null,
+      gap: face.checkboxDescriptionGap,
+      semanticsLabel: w.ariaLabel,
+    );
+    if (segments != null) {
+      return fieldSemantics(
+        scope,
+        h.Align(
+          alignment: h.AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: StudioSwitch(
+            face: segments,
+            onChanged: change,
+            focusNode: scope == null ? null : FieldTarget.of(context),
+            name: title == null ? w.ariaLabel : null,
+            label: title,
+          ),
+        ),
+        identifier: w.id,
+        required: false,
+        error: null,
+        invalid: segments.toggle.invalid,
+        hasLabel: title != null || w.ariaLabel != null,
+        name: w.group,
+      );
+    }
     final compact = title == null && subtitle == null;
+    final bool leads = face.classic && compact && (scope?.leads ?? false);
     final dense = w.size == a.ComponentSize.sm;
     final h.Widget control;
     if (w is a.ToggleSwitch) {
       control = compact
-          ? h.Switch(
-              overlayColor: noOverlay,
-              value: w.value,
-              onChanged: change,
-              activeTrackColor: active,
-              activeThumbColor: mark,
-            )
-          : h.SwitchListTile(
-              overlayColor: noOverlay,
-              contentPadding: face == null ? null : h.EdgeInsets.zero,
-              thumbColor: face == null ? null : noOverlay,
-              trackColor: face == null ? null : noOverlay,
-              trackOutlineColor: face == null ? null : noOverlay,
-              minLeadingWidth: face?.slot,
-              horizontalTitleGap: w.labelLeft ? face?.trailingGap : face?.gap,
-              minTileHeight: face?.toggleHeight,
-              minVerticalPadding: face == null ? null : 0,
-              value: w.value,
-              title: title,
-              dense: dense,
-              visualDensity: w.size == a.ComponentSize.lg
-                  ? const h.VisualDensity(vertical: 2)
-                  : null,
-              activeTrackColor: face == null ? active : null,
-              activeThumbColor: face == null ? mark : null,
-              controlAffinity: w.labelLeft
-                  ? h.ListTileControlAffinity.trailing
-                  : h.ListTileControlAffinity.leading,
-              onChanged: change,
+          ? h.Switch(overlayColor: noOverlay, value: w.value, onChanged: change)
+          : h.Theme(
+              data: _withoutSurface(h.Theme.of(context)),
+              child: h.SwitchListTile(
+                overlayColor: noOverlay,
+                contentPadding: h.EdgeInsets.zero,
+                thumbColor: noOverlay,
+                trackColor: noOverlay,
+                trackOutlineColor: noOverlay,
+                minLeadingWidth: face.slot,
+                horizontalTitleGap: w.labelLeft ? face.trailingGap : face.gap,
+                minTileHeight: face.toggleHeight,
+                minVerticalPadding: 0,
+                value: w.value,
+                title: title,
+                dense: dense,
+                visualDensity: face.ascii
+                    ? h.VisualDensity.standard
+                    : w.size == a.ComponentSize.lg
+                    ? const h.VisualDensity(vertical: 2)
+                    : h.VisualDensity.standard,
+                controlAffinity: w.labelLeft
+                    ? h.ListTileControlAffinity.trailing
+                    : h.ListTileControlAffinity.leading,
+                onChanged: change,
+              ),
             );
     } else {
       final h.ValueChanged<bool?>? toggle = change == null
@@ -2271,64 +2837,68 @@ h.Widget _primitive(
               child: h.Checkbox(
                 overlayColor: noOverlay,
                 value: w.value,
-                activeColor: active,
-                checkColor: mark,
                 onChanged: toggle,
               ),
             )
           : h.CheckboxListTile(
               overlayColor: noOverlay,
-              contentPadding: face == null ? null : padding,
-              fillColor: face == null ? null : noOverlay,
-              side: face == null ? null : h.BorderSide.none,
-              minLeadingWidth: face?.slot,
-              horizontalTitleGap: face?.gap,
+              contentPadding: padding,
+              fillColor: noOverlay,
+              side: h.BorderSide.none,
+              minLeadingWidth: face.slot,
+              horizontalTitleGap: face.gap,
               // Desktop density otherwise subtracts another 4px from the
               // stylesheet's gap between the indicator and its caption.
-              visualDensity: face == null ? null : h.VisualDensity.standard,
-              minTileHeight: face?.checkboxHeight(change != null, padding),
-              minVerticalPadding: face == null ? null : 0,
-              titleAlignment: face == null
-                  ? null
-                  : h.ListTileTitleAlignment.center,
+              visualDensity: h.VisualDensity.standard,
+              minTileHeight: face.checkboxHeight(change != null, padding),
+              minVerticalPadding: 0,
+              titleAlignment: h.ListTileTitleAlignment.center,
               value: w.value,
               title: title,
-              subtitle: subtitle == null || face == null
-                  ? subtitle
-                  : h.Padding(
-                      padding: h.EdgeInsets.only(
-                        top: face.checkboxDescriptionGap,
-                      ),
-                      child: subtitle,
-                    ),
+              subtitle: subtitle,
               dense: dense,
-              activeColor: face == null ? active : h.Colors.transparent,
-              checkColor: face == null ? mark : h.Colors.transparent,
+              activeColor: h.Colors.transparent,
+              checkColor: h.Colors.transparent,
               checkboxScaleFactor: w.indicatorSize / 20,
               controlAffinity: h.ListTileControlAffinity.leading,
               onChanged: toggle,
             );
     }
     final child = compact ? control : choiceSurface(control);
-    return fieldSemantics(
+    final bool trailing = w is a.ToggleSwitch && w.labelLeft;
+    final h.Widget choice = FieldFeedback(
+      theme: t,
+      enabled: change != null,
+      onMark: face.onMark,
+      focused: face.classic && !compact ? false : null,
+      ringOutset: compact ? 0 : 5,
+      child: face.decorate(
+        child,
+        selected: w.value,
+        enabled: change != null,
+        invalid: scope?.invalid == true || w is a.ToggleSwitch && w.invalid,
+        compact: compact,
+        leads: leads,
+        hasDescription: w.description != null,
+        padding: padding,
+        trailing: trailing,
+      ),
+    );
+    final h.Widget field = fieldSemantics(
       scope,
       h.Semantics(
         label: title == null ? w.ariaLabel : null,
-        child: FieldFeedback(
-          theme: t,
-          enabled: change != null,
-          focusOnly: face?.liftOnHover ?? false,
-          child:
-              face?.decorate(
-                child,
-                selected: w.value,
-                enabled: change != null,
-                compact: compact,
-                hasDescription: subtitle != null,
-                padding: padding,
-                trailing: w is a.ToggleSwitch && w.labelLeft,
-              ) ??
-              child,
+        child: h.Align(
+          alignment: h.AlignmentDirectional.centerStart,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: compact
+              ? choice
+              : HugLabel(
+                  trailingGap: trailing ? face.trailingSpace : 0,
+                  slot: face.slot,
+                  child: choice,
+                ),
         ),
       ),
       identifier: w.id,
@@ -2336,17 +2906,20 @@ h.Widget _primitive(
       error: null,
       invalid: w is a.ToggleSwitch && w.invalid,
       hasLabel: title != null || w.ariaLabel != null,
+      name: w.group,
     );
+    return leads ? face.leading(field) : field;
   }
 
   if (w is a.Slider) {
     return h.Semantics(
       label: w.label,
-      child: FieldFeedback(
-        tracksDrag: true,
+      child: SliderFrame(
         theme: t,
+        face: SliderFace.basic(t),
         enabled: !groupDisabled && w.onChanged != null,
-        child: h.Slider(
+        run: (from: 0, to: (w.value - w.min) / (w.max - w.min)),
+        control: h.Slider(
           overlayColor: noOverlay,
           min: w.min,
           max: w.max,
@@ -2357,7 +2930,6 @@ h.Widget _primitive(
     );
   }
   if (w is a.ArcaneSelect) {
-    final controls = t.controls;
     // An accessibility label names the menu without adding another line
     // above fields that already have a surrounding caption.
     final scenePicker = w is a.AsciiSceneSelect;
@@ -2371,9 +2943,11 @@ h.Widget _primitive(
     final title = w.required && label != null ? '$label *' : label;
     final scope = a.ArcaneFieldScope.forControl(c, w);
     final enabled = !groupDisabled && w.enabled && scope?.disabled != true;
-    final face = t.fieldFace(
+    final FieldSkin skin = FieldSkin(
+      t,
       w.size.buttonSize,
       select: true,
+      touch: coarsePointer(context),
       scenePicker: scenePicker,
       labelMetrics: w.labelMetrics,
     );
@@ -2408,17 +2982,9 @@ h.Widget _primitive(
       disabled: !enabled,
       fieldFocus: scope == null ? null : FieldTarget.of(context),
       fieldTrigger: h.ConstrainedBox(
-        constraints: h.BoxConstraints(
-          minHeight:
-              face?.height ??
-              (controls != null
-                  ? 24
-                  : w.size == a.ComponentSize.lg
-                  ? 56
-                  : 48),
-        ),
+        constraints: h.BoxConstraints(minHeight: skin.height),
         child: h.Padding(
-          padding: face?.padding ?? h.EdgeInsets.zero,
+          padding: skin.selectPadding,
           child: h.Row(
             children: [
               h.Expanded(
@@ -2428,19 +2994,12 @@ h.Widget _primitive(
                       : value,
                   maxLines: 1,
                   overflow: h.TextOverflow.ellipsis,
-                  style:
-                      (face?.textStyle ??
-                              h.Theme.of(context).textTheme.titleMedium
-                                  ?.copyWith(fontSize: controls?.fontSize))
-                          ?.copyWith(
-                            color: selected == null
-                                ? h.Color(face?.hint ?? p.muted)
-                                : null,
-                          ),
+                  style: selected == null
+                      ? skin.placeholder
+                      : skin.value(enabled: enabled),
                 ),
               ),
-              face?.selectIcon ??
-                  h.Icon(h.Icons.arrow_drop_down, color: h.Color(p.muted)),
+              skin.selectIcon(enabled: enabled),
             ],
           ),
         ),
@@ -2448,40 +3007,14 @@ h.Widget _primitive(
     );
     return fieldSemantics(
       scope,
-      face == null
-          ? FieldFeedback(
-              enabled: enabled,
-              theme: t,
-              child: h.InputDecorator(
-                decoration: h.InputDecoration(
-                  border: h.OutlineInputBorder(borderRadius: radius),
-                  isDense: w.size == a.ComponentSize.sm,
-                  constraints: controls == null
-                      ? null
-                      : h.BoxConstraints(
-                          minHeight: t.controlHeight(w.size.buttonSize),
-                        ),
-                  contentPadding: controls == null
-                      ? null
-                      : h.EdgeInsets.symmetric(
-                          horizontal: controls.paddingX,
-                          vertical: 6,
-                        ),
-                  labelText: title,
-                  errorText: w.error,
-                ),
-                isEmpty: w.selection == null && w.placeholder == null,
-                child: control,
-              ),
-            )
-          : StyledField(
-              face: face,
-              enabled: enabled,
-              label: title,
-              invalid: w.invalid || scope?.invalid == true,
-              error: w.error,
-              child: control,
-            ),
+      StyledField(
+        skin: skin,
+        enabled: enabled,
+        label: title,
+        invalid: w.invalid || scope?.invalid == true,
+        error: w.error,
+        child: control,
+      ),
       identifier: w.id,
       required: w.required,
       error: w.error,
@@ -2490,40 +3023,29 @@ h.Widget _primitive(
     );
   }
   if (w is a.DatePicker) {
-    return h.OutlinedButton(
-      onPressed: groupDisabled
-          ? null
-          : () async {
-              final date = await h.showDatePicker(
-                context: context,
-                initialDate: w.value,
-                firstDate: DateTime(1),
-                lastDate: DateTime(9999, 12, 31),
-              );
-              if (date != null && context.mounted) w.onChanged(date);
-            },
-      child: h.Text(
-        '${w.label}  ${w.value.toIso8601String().split("T").first}',
+    return render(
+      a.ArcaneFieldScope.bind(
+        c,
+        w,
+        a.ArcaneDatePicker(
+          value: w.value,
+          label: w.label,
+          clearable: false,
+          onChanged: (date) {
+            if (date != null) w.onChanged(date);
+          },
+        ),
       ),
     );
   }
   if (w is a.Tooltip) {
-    return h.Tooltip(message: w.message, child: render(w.child));
+    return render(a.ArcaneTooltip(text: w.message, child: w.child));
   }
+  if (w is PanelContent) return NativePanelContent(w.dialog, render);
   if (w is a.Panel) {
     h.Widget content = render(w.content);
     if (w.isOpen) {
-      // Modal entries are siblings of the page. Carry the nearest instance
-      // of each shared dependency into the entry and follow later changes.
-      final seen = <Type>{};
-      context.visitAncestorElements((element) {
-        final scope = element.widget;
-        if (scope is _Scope && seen.add(scope.value.runtimeType)) {
-          context.dependOnInheritedElement(element as h.InheritedElement);
-          content = _Scope(scope.value, child: content);
-        }
-        return element.widget is! h.Overlay;
-      });
+      content = _carryScopes(context, content, follow: true);
       content = FieldSetState(disabled: groupDisabled, child: content);
     }
     return NativePanel(w, content, w.entrance(t));
@@ -2542,7 +3064,6 @@ h.Widget _primitive(
       key: h.ValueKey((w.text, animate)),
     );
   }
-  if (w is EmptyIllustration) return emptyIllustration(w, t);
   if (w is a.AsciiArt) return NativeArt(w, t);
   if (w is a.AsciiFrame) {
     return NativeFrame(w, t, a.AsciiMotionScope.of(c), render(w.child));
@@ -2552,7 +3073,7 @@ h.Widget _primitive(
   }
   if (w is a.AsciiField) {
     return NativeScene(
-      w,
+      w.under(t),
       a.AsciiMotionScope.of(c),
       child: w.child == null ? null : render(w.child!),
     );
@@ -2563,23 +3084,37 @@ h.Widget _primitive(
 class _Input extends h.StatefulWidget {
   final a.TextInput config;
   final h.Widget Function(a.Widget) render;
-  final bool disabled;
+  final bool disabled, invalid;
   final a.ArcaneTheme theme;
   final h.FocusNode? focusNode;
+
+  /// Button beside the editor. It is not part of the field for a reader.
+  final a.FieldAction? action;
+  final h.Widget Function(h.Widget field) semantics;
   const _Input(
     this.config,
     this.render,
     this.theme,
     this.disabled,
-    this.focusNode,
-  );
+    this.focusNode, {
+    required this.invalid,
+    required this.action,
+    required this.semantics,
+  });
   @override
   h.State<_Input> createState() => _InputState();
 }
 
 class _InputState extends h.State<_Input> {
   final localFocus = h.FocusNode();
-  late final controller = h.TextEditingController(text: widget.config.value);
+
+  /// Themes frame an editor in different layers. It keeps its focus and
+  /// selection as it moves between them.
+  final h.GlobalKey editorKey = h.GlobalKey();
+  late final controller = MarkedText(
+    () => widget.focusNode ?? localFocus,
+    text: widget.config.value,
+  );
   // An overlay may receive the parent response to an edit one frame later.
   // Remember just the last unacknowledged draft, coalescing IME events.
   String? previousDraft;
@@ -2603,6 +3138,16 @@ class _InputState extends h.State<_Input> {
       });
     }
     widget.config.onChanged?.call(text);
+  }
+
+  void step(int by) {
+    final num value = num.tryParse(controller.text.trim()) ?? 0;
+    final String text = '${value + by}';
+    controller.value = h.TextEditingValue(
+      text: text,
+      selection: h.TextSelection.collapsed(offset: text.length),
+    );
+    change(text);
   }
 
   @override
@@ -2630,133 +3175,251 @@ class _InputState extends h.State<_Input> {
   @override
   h.Widget build(h.BuildContext context) {
     final w = widget.config;
-    final controls = widget.theme.controls;
-    final face = w.borderless || w is a.OtpField
-        ? null
-        : widget.theme.fieldFace(
-            w.size.buttonSize,
-            multiline: w is a.TextArea,
-            labelMetrics: w.labelMetrics,
-          );
+    final bool code = w is a.OtpField;
+    final FieldSkin skin = FieldSkin(
+      widget.theme,
+      w.size.buttonSize,
+      multiline: w is a.TextArea,
+      touch: coarsePointer(context),
+      labelMetrics: w.labelMetrics,
+    );
     final enabled = !w.disabled && !widget.disabled;
     final node = widget.focusNode ?? localFocus;
-    final editor = h.TextField(
-      textAlignVertical: w.borderless || face != null && !face.multiline
-          ? h.TextAlignVertical.center
-          : null,
-      controller: controller,
-      focusNode: face == null ? widget.focusNode : node,
-      autofocus: w.autofocus,
-      autofillHints: w is a.OtpField
-          ? const [h.AutofillHints.oneTimeCode]
-          : null,
-      inputFormatters: w is a.OtpField
-          ? [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(w.length),
-            ]
-          : null,
-      style:
-          face?.textStyle ??
-          (controls == null && w is! a.OtpField
-              ? null
-              : h.TextStyle(
-                  fontSize: controls?.fontSize,
-                  letterSpacing: w is a.OtpField ? 4 : null,
-                )),
-      keyboardType: w is a.OtpField
-          ? h.TextInputType.number
-          : w is a.TextArea
-          ? h.TextInputType.multiline
-          : switch (w.type) {
-              a.TextInputType.email => h.TextInputType.emailAddress,
-              a.TextInputType.password => h.TextInputType.visiblePassword,
-              a.TextInputType.tel => h.TextInputType.phone,
-              a.TextInputType.url => h.TextInputType.url,
-              a.TextInputType.number => const h.TextInputType.numberWithOptions(
-                decimal: true,
-                signed: true,
+    h.InputDecoration decoration = skin.decoration(w, widget.render);
+    h.TextStyle type = skin.value(enabled: enabled);
+    final h.TextScaler scaler = h.MediaQuery.textScalerOf(context);
+    final double glyph = scaler.scale(16);
+    if (code) {
+      final double tracking = skin.ascii
+          ? cellAdvance(glyph)
+          : scaler.scale(type.fontSize!) / 4;
+      final h.EdgeInsets room = skin.padding;
+      type = type.copyWith(letterSpacing: tracking);
+      // Letter spacing falls on both sides of a digit.
+      decoration = decoration.copyWith(
+        contentPadding: room.copyWith(left: room.left - tracking / 2),
+      );
+    }
+    // A Win95 code stands in cells, which hold the digits in place.
+    final bool celled = code && skin.classic && !w.borderless;
+    final int? slots = w is a.OtpField && (skin.quiet || skin.studio)
+        ? w.length
+        : null;
+    double pitch = skin.height, slotHeight = skin.height;
+    if (slots != null) {
+      type = skin.text.copyWith(
+        fontFamily: widget.theme.typefaces.mono,
+        fontFamilyFallback: faceFallback(widget.theme.typefaces.mono),
+        fontSize: 16,
+      );
+      final h.Size cell = SlotRuler.measure(context, type);
+      final double digit = cell.width;
+      slotHeight = math.max(slotHeight, cell.height);
+      pitch = math.max(
+        digit * 1.25,
+        math.min(
+          math.max(pitch, digit * 1.5),
+          (h.MediaQuery.sizeOf(context).width - 48) / slots,
+        ),
+      );
+      type = type.copyWith(letterSpacing: pitch - digit);
+      decoration = bareInput.copyWith(
+        contentPadding: h.EdgeInsets.symmetric(
+          vertical: (slotHeight - cell.height) / 2,
+        ),
+      );
+    }
+    final NeonCode? windows = code && skin.neon
+        ? NeonCode(skin.face!, w.length, controller)
+        : null;
+    h.Widget edit(h.TextStyle style, h.InputDecoration decoration) =>
+        arcaneEditor(
+          context,
+          key: editorKey,
+          textAlignVertical: skin.multiline ? null : h.TextAlignVertical.center,
+          controller: controller,
+          focusNode: node,
+          autofocus: w.autofocus,
+          autofillHints: code ? const [h.AutofillHints.oneTimeCode] : null,
+          inputFormatters: code
+              ? [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(w.length),
+                ]
+              : null,
+          style: style,
+          keyboardType: w is a.OtpField
+              ? h.TextInputType.number
+              : w is a.TextArea
+              ? h.TextInputType.multiline
+              : switch (w.type) {
+                  a.TextInputType.email => h.TextInputType.emailAddress,
+                  a.TextInputType.password => h.TextInputType.visiblePassword,
+                  a.TextInputType.tel => h.TextInputType.phone,
+                  a.TextInputType.url => h.TextInputType.url,
+                  a.TextInputType.number =>
+                    const h.TextInputType.numberWithOptions(
+                      decimal: true,
+                      signed: true,
+                    ),
+                  _ => h.TextInputType.text,
+                },
+          textInputAction: w.type == a.TextInputType.search
+              ? h.TextInputAction.search
+              : null,
+          obscureText: w.type == a.TextInputType.password,
+          autocorrect: w.type == a.TextInputType.text,
+          enableSuggestions: !code && w.type != a.TextInputType.password,
+          minLines: w is a.TextArea ? w.rows : null,
+          maxLines: w is a.TextArea ? w.rows : 1,
+          enabled: enabled,
+          readOnly: w.readOnly,
+          onChanged: w.onChanged == null ? null : change,
+          onSubmitted: w.onSubmitted,
+          decoration: decoration,
+        );
+    final h.Widget typed = celled
+        ? CodeCells(
+            skin: skin,
+            length: w.length,
+            controller: controller,
+            enabled: enabled,
+            readOnly: w.readOnly,
+            invalid: widget.invalid || w.error != null,
+            editor: (h.TextStyle digits, h.EdgeInsets padding) => edit(
+              digits,
+              decoration.copyWith(
+                contentPadding: padding,
+                constraints: const h.BoxConstraints(),
+                hintText: '',
               ),
-              _ => h.TextInputType.text,
-            },
-      textInputAction: w.type == a.TextInputType.search
-          ? h.TextInputAction.search
-          : null,
-      obscureText: w.type == a.TextInputType.password,
-      autocorrect: w.type == a.TextInputType.text,
-      enableSuggestions: w is! a.OtpField && w.type != a.TextInputType.password,
-      minLines: w is a.TextArea ? w.rows : null,
-      maxLines: w is a.TextArea ? w.rows : 1,
-      enabled: enabled,
-      readOnly: w.readOnly,
-      onChanged: w.onChanged == null ? null : change,
-      onSubmitted: w.onSubmitted,
-      decoration:
-          face?.decoration(w, widget.render) ??
-          h.InputDecoration(
-            prefixIcon: w.prefix == null ? null : widget.render(w.prefix!),
-            suffixIcon: w.suffix == null ? null : widget.render(w.suffix!),
-            isDense: w.borderless || w.size == a.ComponentSize.sm,
-            prefixIconConstraints: w.borderless
-                ? const h.BoxConstraints()
-                : null,
-            constraints: w.borderless || controls == null
-                ? null
-                : h.BoxConstraints(
-                    minHeight: widget.theme.controlHeight(w.size.buttonSize),
-                  ),
-            contentPadding: w.borderless
-                ? h.EdgeInsets.zero
-                : controls != null
-                ? h.EdgeInsets.symmetric(
-                    horizontal: controls.paddingX,
-                    vertical: 6,
+            ),
+          )
+        : windows != null
+        ? windows.editor(edit)
+        : edit(
+            type,
+            w.borderless
+                ? decoration.copyWith(
+                    // The editor alone answers a finger, so it is as tall as
+                    // one.
+                    contentPadding: w is PromptInput
+                        ? w.room
+                        : h.EdgeInsets.symmetric(
+                            vertical: coarsePointer(context)
+                                ? math.max(
+                                    0,
+                                    (44 -
+                                            h.MediaQuery.textScalerOf(
+                                                  context,
+                                                ).scale(type.fontSize ?? 16) *
+                                                (type.height ?? 1)) /
+                                        2,
+                                  )
+                                : 0,
+                          ),
+                    constraints: const h.BoxConstraints(),
+                    hintText: w.placeholder ?? w.label,
+                    isCollapsed: true,
                   )
-                : w.size == a.ComponentSize.lg
-                ? const h.EdgeInsets.all(20)
-                : null,
-            labelText: w.label,
-            hintText: w.placeholder,
-            helperText: w.helperText,
-            errorText: w.error,
-            border: w.borderless
-                ? h.InputBorder.none
-                : controls == null
-                ? const h.OutlineInputBorder()
-                : h.OutlineInputBorder(
-                    borderRadius: h.BorderRadius.circular(widget.theme.radius),
+                : decoration,
+          );
+    // Digits run from left to right in every script.
+    final h.Widget editor = code
+        ? h.Directionality(textDirection: h.TextDirection.ltr, child: typed)
+        : typed;
+    final a.FieldAction? action = widget.action;
+    final bool classic = skin.classic && !w.borderless;
+    final bool steps = classic && !code && w.type == a.TextInputType.number;
+    h.Widget watched(h.Widget child) => widget.semantics(
+      h.Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (focus) => focus ? w.onFocus?.call() : w.onBlur?.call(),
+        child: child,
+      ),
+    );
+    h.Widget framed({h.Widget Function(h.Widget box)? beside}) {
+      if (w.borderless) {
+        final h.Widget box = h.Semantics(label: w.label, child: editor);
+        return beside?.call(box) ?? box;
+      }
+      final bool named = w is! SearchInput;
+      final h.Widget field = StyledField(
+        skin: skin,
+        enabled: enabled,
+        label: named ? w.label : null,
+        focusLabel: node.requestFocus,
+        helper: w.helperText,
+        error: w.error,
+        invalid: widget.invalid,
+        readOnly: w.readOnly,
+        code: windows,
+        ticked: !code,
+        framed: !celled,
+        hug: slots != null,
+        beside: beside,
+        child: steps
+            ? SpinField(
+                palette: skin.face!.palette,
+                onStep: enabled && !w.readOnly ? step : null,
+                child: editor,
+              )
+            : slots != null
+            ? SlotRuler(
+                length: slots,
+                width: pitch * slots,
+                height: slotHeight,
+                ink: skin.edge,
+                child: editor,
+              )
+            : code && skin.ascii
+            ? h.CustomPaint(
+                painter: DigitRules(
+                  w.length,
+                  skin.padding.left,
+                  glyph,
+                  h.Color(widget.theme.colors.muted),
+                ),
+                child: editor,
+              )
+            : editor,
+      );
+      return named ? field : h.Semantics(label: w.label, child: field);
+    }
+
+    final h.Widget field = action == null
+        ? watched(framed())
+        : framed(
+            beside: (h.Widget box) => h.LayoutBuilder(
+              builder: (h.BuildContext context, h.BoxConstraints bounds) =>
+                  h.Row(
+                    mainAxisSize: h.MainAxisSize.min,
+                    spacing: action.gap,
+                    children: <h.Widget>[
+                      h.Flexible(
+                        child: h.ConstrainedBox(
+                          constraints: h.BoxConstraints(maxWidth: action.width),
+                          child: watched(box),
+                        ),
+                      ),
+                      // A long label wraps before the editor is too small.
+                      if (action.action case final a.Widget beside)
+                        h.ConstrainedBox(
+                          constraints: h.BoxConstraints(
+                            maxWidth: math.max(
+                              0,
+                              bounds.maxWidth -
+                                  h.MediaQuery.textScalerOf(context).scale(112),
+                            ),
+                          ),
+                          child: widget.render(beside),
+                        ),
+                    ],
                   ),
-            focusedBorder: h.OutlineInputBorder(
-              borderRadius: h.BorderRadius.circular(widget.theme.radius),
-              borderSide: h.BorderSide(
-                color: h.Color(widget.theme.colors.focusRing),
-                width: 2,
-              ),
             ),
-          ),
-    );
-    final field = h.Focus(
-      canRequestFocus: false,
-      skipTraversal: true,
-      onFocusChange: (focus) => focus ? w.onFocus?.call() : w.onBlur?.call(),
-      child: face == null
-          ? FieldFeedback(
-              theme: widget.theme,
-              enabled: enabled,
-              focused: false,
-              child: editor,
-            )
-          : StyledField(
-              face: face,
-              enabled: enabled,
-              label: w.label,
-              focusLabel: node.requestFocus,
-              helper: w.helperText,
-              error: w.error,
-              child: editor,
-            ),
-    );
-    if (w is! a.TextArea) return field;
+          );
+    if (w is! a.TextArea) return FieldTarget(node: node, child: field);
     // Let a finite width cap take effect even inside a stretched column.
     // Keep the editable subtree mounted when the constraints change.
     return h.Align(
@@ -2783,16 +3446,39 @@ a.SlotRegistry<h.Widget> nativeSlots() => a.SlotRegistry<h.Widget>();
 void _focusCalendarDay(h.FocusScopeNode scope) {
   h.FocusNode? first;
   for (final target in scope.traversalDescendants) {
-    final item = target.context?.findAncestorWidgetOfExactType<_Node>()?.node;
-    if (item is! CalendarButton || !item.day) continue;
-    if (item.active) {
-      target.requestFocus();
-      return;
+    a.Widget? item;
+    target.context?.visitAncestorElements((h.Element element) {
+      if (element.widget case final _Node found) item = found.node;
+      return item == null;
+    });
+    if (item case final MonthButton day when day.day) {
+      if (day.pressed == true) return target.requestFocus();
+      first ??= target;
     }
-    first ??= target;
   }
   first?.requestFocus();
 }
+
+/// Values, names and headings are not broken inside a word.
+h.Widget _wholeWords(
+  h.BuildContext context,
+  a.Text text,
+  h.Widget child, {
+  required HeadingSize? heading,
+  required String? font,
+  required h.TextAlign? align,
+}) =>
+    text.wrap &&
+        text.maxLines == null &&
+        (heading != null ||
+            text.displayed.length <= 24 && !text.displayed.contains(' '))
+    ? WholeWords(
+        heading: heading,
+        font: font,
+        align: wordAnchor(align, h.Directionality.of(context)),
+        child: child,
+      )
+    : child;
 
 h.Widget _button(
   h.BuildContext context,
@@ -2802,19 +3488,19 @@ h.Widget _button(
   bool groupDisabled, {
   h.FocusNode? focusNode,
   a.VoidCallback? action,
+  bool row = false,
 }) {
-  final face = w.label != null && !w.truncate && w.icon == null && !w.loading
-      ? t.buttonFace(
-          w.variant,
-          w.size,
-          asciiAction: w is a.AsciiButton ? w.appearance : null,
-          compactMotion: w is a.MinimalismButton && w.fullWidth,
-          familyTab: w is a.MinimalismButton && w.familyTab,
-        )
-      : null;
+  final face = t.buttonFace(
+    w.variant,
+    w.size,
+    asciiAction: w is a.AsciiButton ? w.appearance : null,
+    compactMotion: w is a.MinimalismButton && w.fullWidth,
+    familyTab: w is a.MinimalismButton && w.familyTab,
+    drawn: w.child is InkStars,
+  );
   final press = !groupDisabled && w.enabled ? action ?? w.onPressed : null;
-  if (w is a.ChoiceTrigger && w.face != null) {
-    return pickerTrigger(w, w.face!, focusNode, press);
+  if (w is a.ChoiceTrigger) {
+    return GrownMarks(child: pickerTrigger(context, w, t, focusNode, press));
   }
   if (w is SidebarButton) {
     return styledSidebarButton(
@@ -2823,18 +3509,28 @@ h.Widget _button(
       render,
       focusNode,
       press,
-      h.MediaQuery.sizeOf(context).width,
+      math.max(
+        w.heightFor(h.MediaQuery.sizeOf(context).width),
+        coarsePointer(context) ? 44 : 0,
+      ),
     );
   }
+  h.Widget plain(h.FocusNode? node) => face == null
+      ? _defaultButton(context, w, t, render, node, press, row)
+      : styledButton(context, w, t, face, render, node, press, row: row);
   final faceButton = w is a.PageButton && w.face != null
-      ? styledPageButton(w, t, render, focusNode, press)
-      : w is CalendarButton
-      ? styledCalendarButton(w, t, focusNode, press)
+      ? styledPageButton(context, w, t, render, focusNode, press)
+      : w is MonthButton
+      ? MonthCell(
+          w,
+          press,
+          (h.FocusNode node) => w is CalendarButton
+              ? styledCalendarButton(context, w, t, render, node, press)
+              : plain(node),
+        )
       : w is ToggleFace
-      ? styledToggle(w, t, render, focusNode, press)
-      : face == null
-      ? _defaultButton(context, w, t, render, focusNode, press)
-      : styledButton(context, w, t, face, focusNode, press);
+      ? styledToggle(context, w, t, render, focusNode, press)
+      : plain(focusNode);
   final button = w.child == null
       ? faceButton
       : ActionContent(child: faceButton);
@@ -2854,6 +3550,11 @@ h.Widget _button(
       : control;
 }
 
+/// A Material switch lays an opaque surface under a transparent thumb.
+h.ThemeData _withoutSurface(h.ThemeData theme) => theme.copyWith(
+  colorScheme: theme.colorScheme.copyWith(surface: h.Colors.transparent),
+);
+
 h.Widget _defaultButton(
   h.BuildContext context,
   a.Button w,
@@ -2861,50 +3562,44 @@ h.Widget _defaultButton(
   h.Widget Function(a.Widget) render,
   h.FocusNode? focusNode,
   a.VoidCallback? action,
+  bool row,
 ) {
   final radius = h.BorderRadius.circular(t.radius);
   final p = t.colors;
 
   final v = w.variant;
-  final terminal =
-      t.surfaceStyle == a.SurfaceStyle.terminal &&
-      p.roles != null &&
-      w.icon == null &&
-      w.label != null &&
-      !w.loading &&
-      w.size == a.ButtonSize.md &&
-      !w.truncate &&
-      const {
-        a.ButtonVariant.primary,
-        a.ButtonVariant.secondary,
-        a.ButtonVariant.outline,
-      }.contains(v);
-  final primary = v == a.ButtonVariant.primary;
-  final outline = v == a.ButtonVariant.outline;
-  final side = terminal && v != a.ButtonVariant.secondary
-      ? h.BorderSide(
-          color: h.Color(primary ? p.accent : p.roles!.secondaryForeground),
-        )
-      : t.surfaceStyle == a.SurfaceStyle.bold ||
-            t.surfaceStyle == a.SurfaceStyle.classic
+  final side =
+      t.surfaceStyle == a.SurfaceStyle.bold ||
+          t.surfaceStyle == a.SurfaceStyle.classic
       ? h.BorderSide(color: h.Color(p.ink), width: t.borderWidth)
-      : outline
+      : v == a.ButtonVariant.outline
       ? h.BorderSide(color: h.Color(p.muted))
       : null;
-  final height = terminal ? (primary ? 52.0 : 44.0) : t.controlHeight(w.size);
   final reduced = t.reducedMotion || h.MediaQuery.disableAnimationsOf(context);
   final timings = t.transitions;
   final icon = w.loading ? null : w.icon;
-  final label = h.Text(
-    w.loading ? 'Loading…' : w.label ?? '',
+  final h.Widget text = h.Text(
+    w.loading
+        ? 'Loading…'
+        : w is a.PageButton
+        ? labelAlongLine(context, w.label!)
+        : w.label ?? '',
     semanticsLabel: w.accessibleName,
     style: v == a.ButtonVariant.link
         ? const h.TextStyle(decoration: h.TextDecoration.underline)
         : null,
+    textAlign: row ? h.TextAlign.start : h.TextAlign.center,
     maxLines: w.truncate ? 1 : null,
     overflow: w.truncate ? h.TextOverflow.ellipsis : null,
   );
-  return ControlPress(
+  final h.Widget label = w.truncate || row
+      ? text
+      : WholeWords(align: .5, child: text);
+  final fill = h.Color(
+    v == a.ButtonVariant.ghost || v == a.ButtonVariant.link ? 0 : p.fill(v),
+  );
+  final ink = h.Color(p.foreground(v));
+  final button = ControlPress(
     theme: t,
     builder: (states) => h.FilledButton(
       statesController: states,
@@ -2914,73 +3609,15 @@ h.Widget _defaultButton(
         splashFactory: h.NoSplash.splashFactory,
         overlayColor: h.Colors.transparent,
         elevation: 0,
-        minimumSize: h.Size(t.targetSize, height),
-        textStyle: terminal
-            ? h.TextStyle(
-                fontFamily: t.font,
-                fontSize: 16,
-                height: 1.35,
-                fontWeight: h.FontWeight.w600,
-              )
-            : t.controls == null
-            ? null
-            : h.Theme.of(context).textTheme.labelLarge
-                  ?.copyWith(fontSize: t.controls!.fontSize),
-        foregroundBuilder: terminal
-            ? (context, states, child) {
-                final disabled = states.contains(h.WidgetState.disabled);
-                final pressed =
-                    !disabled && states.contains(h.WidgetState.pressed);
-                final hover =
-                    !disabled && states.contains(h.WidgetState.hovered);
-                final ink = h.Color(
-                  disabled
-                      ? p.muted
-                      : pressed
-                      ? p.roles!.success
-                      : hover
-                      ? p.roles!.secondaryForeground
-                      : v == a.ButtonVariant.secondary
-                      ? p.ink
-                      : p.accent,
-                );
-                h.Widget symbol(String glyph) => h.ExcludeSemantics(
-                  child: h.Text(
-                    glyph,
-                    style: h.TextStyle(
-                      color: !primary && !disabled
-                          ? h.Color(p.roles!.secondaryForeground)
-                          : ink,
-                    ),
-                  ),
-                );
-                return h.DefaultTextStyle.merge(
-                  style: h.TextStyle(color: ink),
-                  child: h.Row(
-                    mainAxisSize: h.MainAxisSize.min,
-                    spacing: 6.75,
-                    children: [
-                      if (v == a.ButtonVariant.secondary) symbol('['),
-                      h.Flexible(child: child!),
-                      if (v == a.ButtonVariant.secondary) symbol(']'),
-                      if (primary)
-                        symbol(
-                          disabled
-                              ? '×'
-                              : pressed
-                              ? '✓'
-                              : hover
-                              ? '»'
-                              : '→',
-                        ),
-                    ],
-                  ),
-                );
-              }
-            : t.motion == null ||
-                  reduced ||
-                  t.surfaceStyle != a.SurfaceStyle.outlined ||
-                  t.name.toLowerCase().contains('shadcn')
+        alignment: row ? h.AlignmentDirectional.centerStart : null,
+        minimumSize: h.Size(t.targetSize, t.controlHeight(w.size)),
+        textStyle: h.Theme.of(context).textTheme.labelLarge
+            ?.copyWith(fontSize: t.controls.fontSize),
+        foregroundBuilder:
+            t.motion == null ||
+                reduced ||
+                t.surfaceStyle != a.SurfaceStyle.outlined ||
+                t.name.toLowerCase().contains('shadcn')
             ? null
             : (context, states, child) {
                 final pressed = states.contains(h.WidgetState.pressed);
@@ -2992,25 +3629,19 @@ h.Widget _defaultButton(
                   child: child,
                 );
               },
-        padding: h.EdgeInsets.symmetric(
-          horizontal: terminal
-              ? (primary ? 23.1 : 10.4)
-              : t.controls?.paddingX ?? (w.size == a.ButtonSize.sm ? 10 : 16),
-        ),
+        padding: h.EdgeInsets.symmetric(horizontal: t.controls.paddingX),
         shape: h.RoundedRectangleBorder(borderRadius: radius),
         side: side,
         backgroundBuilder: buttonFeedback(
           t,
           v,
           borderWidth: side?.width ?? 0,
-          fill: terminal ? h.Colors.transparent : null,
           outerEffect: true,
         ),
-        backgroundColor:
-            terminal || v == a.ButtonVariant.ghost || v == a.ButtonVariant.link
-            ? h.Colors.transparent
-            : h.Color(p.fill(v)),
-        foregroundColor: h.Color(p.foreground(v)),
+        backgroundColor: fill,
+        disabledBackgroundColor: fill,
+        foregroundColor: ink,
+        disabledForegroundColor: ink,
         animationDuration: h.MediaQuery.disableAnimationsOf(context)
             ? Duration.zero
             : t.motionDuration,
@@ -3034,6 +3665,7 @@ h.Widget _defaultButton(
             ),
     ),
   );
+  return action == null ? h.Opacity(opacity: .6, child: button) : button;
 }
 
 h.Widget _grid(
@@ -3041,27 +3673,8 @@ h.Widget _grid(
   double gap,
   int Function(double) columns,
   h.Widget Function(a.Widget) render,
-) => h.LayoutBuilder(
-  builder: (context, b) {
-    final available = b.hasBoundedWidth
-        ? b.maxWidth
-        : h.MediaQuery.sizeOf(context).width;
-    final count = columns(available);
-    final width = ((available - gap * (count - 1)) / count).clamp(
-      0.0,
-      available,
-    );
-    return h.Wrap(
-      spacing: gap,
-      runSpacing: gap,
-      children: [
-        for (final item in children)
-          h.SizedBox(
-            key: item.key == null ? null : h.ValueKey(item.key),
-            width: width,
-            child: render(item),
-          ),
-      ],
-    );
-  },
+) => EvenGrid(
+  gap: gap,
+  columns: columns,
+  children: children.map(render).toList(),
 );

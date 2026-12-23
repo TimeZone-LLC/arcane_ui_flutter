@@ -1,5 +1,9 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/cell_frame.dart';
+import 'package:arcane_ui_flutter/src/classic.dart' show DottedFocus;
+import 'package:arcane_ui_flutter/src/control_feedback.dart' show FocusRing;
+import 'package:arcane_ui_flutter/src/field_face.dart';
 import 'package:arcane_ui_flutter/src/menu.dart' show NativeMenu;
 import 'package:arcane_ui_flutter/src/field_feedback.dart';
 import 'package:flutter/material.dart';
@@ -135,26 +139,36 @@ void main() {
         expect(ink.splashFactory, NoSplash.splashFactory);
         expect(
           ink.overlayColor!.resolve({WidgetState.pressed}),
-          Colors.transparent,
+          style == a.ButtonStyleId.neon
+              ? isNot(Colors.transparent)
+              : Colors.transparent,
         );
         if (target == date) {
+          // A key press puts the app into keyboard use, which shows the rings.
+          await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
           Focus.of(tester.element(find.text('Choose date'))).requestFocus();
         } else {
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
         }
         await tester.pumpAndSettle();
-        if (target == clear ||
-            style == a.ButtonStyleId.ascii ||
-            style == a.ButtonStyleId.neon) {
+        if (target == date && style == a.ButtonStyleId.ascii) {
+          final CellFramePainter field = tester
+              .widgetList<CustomPaint>(
+                find.ancestor(of: date, matching: find.byType(CustomPaint)),
+              )
+              .map((CustomPaint paint) => paint.foregroundPainter)
+              .whereType<CellFramePainter>()
+              .first;
+          expect(field.frame.rule, CellRule.twin);
+        } else if (target == clear) {
           expect(
             find.descendant(
               of: target,
               matching: find.byWidgetPredicate(
                 (w) =>
-                    w is DecoratedBox &&
-                    w.position == DecorationPosition.foreground &&
-                    w.decoration is BoxDecoration &&
-                    (w.decoration as BoxDecoration).border != null,
+                    w is CustomPaint &&
+                    (w.foregroundPainter is DottedFocus ||
+                        w.foregroundPainter is FocusRing),
               ),
             ),
             findsOneWidget,
@@ -167,7 +181,8 @@ void main() {
     });
   }
 
-  const theme = a.ArcaneTheme.win95;
+  // High contrast bypasses the skins and keeps the native controls.
+  final theme = a.ArcaneTheme.win95.preferences(highContrast: true);
   testWidgets('native controls keep callbacks without Material highlights', (
     tester,
   ) async {
@@ -212,14 +227,17 @@ void main() {
     }
     final field = find.byType(TextField);
     await tester.enterText(field, 'Mira');
+    await tester.pump();
     expect(
-      tester
-          .widget<TextField>(field)
-          .decoration!
-          .focusedBorder!
-          .borderSide
-          .color,
-      Color(theme.colors.focusRing),
+      tester.widget<TextField>(field).decoration!.focusedBorder,
+      InputBorder.none,
+    );
+    expect(
+      find.byType(StyledField).first,
+      paints
+        ..something((method, arguments) => method == #drawRRect)
+        ..rrect(color: Color(theme.colors.focusRing))
+        ..rrect(color: Color(theme.colors.focusRing), strokeWidth: 2),
     );
     for (final label in ['Show', 'Hide']) {
       final hold = await tester.startGesture(

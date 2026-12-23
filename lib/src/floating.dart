@@ -1,8 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:arcane_ui_flutter/src/control_feedback.dart';
+import 'package:arcane_ui_flutter/src/look.dart';
 import 'package:arcane_ui_flutter/src/panel_hits.dart';
+import 'package:arcane_ui_flutter/src/paper.dart';
 import 'package:arcane_ui_flutter/src/window_insets.dart';
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -26,6 +30,7 @@ class NativeFloating extends StatefulWidget {
 
 class _FloatingState extends State<NativeFloating> {
   final portal = OverlayPortalController();
+  final placed = _Placed();
   final trigger = FocusNode();
   final panel = FocusScopeNode();
   bool pointerFocus = false;
@@ -42,6 +47,41 @@ class _FloatingState extends State<NativeFloating> {
   void pointerEnd(PointerEvent event) {
     WidgetsBinding.instance.addPostFrameCallback((_) => pointerFocus = false);
     WidgetsBinding.instance.scheduleFrame();
+  }
+
+  /// Where a finger came down, and whether the surface was open by then.
+  (Offset, bool)? touched;
+
+  /// Touch has no hover. A tap opens the surface beside the action of its
+  /// trigger. A navigation action leaves the page, so that one is held.
+  Widget touchable(Widget child, {required bool held}) {
+    if (!surface.hover || widget.disabled) return child;
+    if (held) {
+      // Without words the hold belongs to the control.
+      return GestureDetector(
+        onLongPress: card.textContent?.isEmpty ?? false
+            ? null
+            : () => surface.change(true),
+        child: child,
+      );
+    }
+    return Listener(
+      onPointerDown: (PointerDownEvent event) =>
+          touched = event.kind == PointerDeviceKind.mouse
+          ? null
+          : (event.position, visible),
+      onPointerUp: (PointerUpEvent event) {
+        final (Offset, bool)? touch = touched;
+        touched = null;
+        if (touch == null ||
+            (event.position - touch.$1).distance > kTouchSlop) {
+          return;
+        }
+        surface.enter(false);
+        if (!touch.$2) surface.enter(true);
+      },
+      child: child,
+    );
   }
 
   a.FloatingSurface get surface => widget.surface;
@@ -120,16 +160,40 @@ class _FloatingState extends State<NativeFloating> {
   @override
   Widget build(BuildContext context) {
     final source = surface.trigger;
+    final bool navigation = source is a.NavigationAction;
     final child = source is a.Button
-        ? widget.button(source, trigger)
+        ? MenuOpen(
+            open: visible && !surface.hover,
+            child: widget.button(source, trigger),
+          )
         : Focus(
             focusNode: trigger,
-            canRequestFocus: source is! a.IconButton && !widget.disabled,
-            child: widget.render(source),
+            canRequestFocus:
+                source is! a.IconButton && !navigation && !widget.disabled,
+            child: FocusFrame(
+              theme: widget.theme,
+              node: trigger,
+              child: widget.render(source),
+            ),
           );
-    final colors = widget.theme.colors;
+    final look = NativeLook.of(widget.theme);
+    final a.Widget content = switch (surface.content) {
+      final a.Collection stack when stack.fillWidth => a.Collection(
+        key: stack.key,
+        gap: stack.gap,
+        fillWidth: false,
+        children: stack.children,
+      ),
+      final a.Widget other => other,
+    };
+    // Rich content sets its own ink, which an inverted tooltip would hide.
+    final plain = surface.tooltip && card.content == null;
+    final paper = look.paper(plain ? PaperKind.tooltip : PaperKind.popover);
+    final tail = card.showArrow || surface.tooltip
+        ? look.tail(paper, () => placed.speaker, hint: surface.tooltip)
+        : null;
     final rtl = Directionality.of(context) == TextDirection.rtl;
-    return PopScope(
+    final Widget host = PopScope(
       canPop: !visible || !card.closeOnEscape,
       onPopInvokedWithResult: (popped, result) {
         if (!popped && visible && card.closeOnEscape) escape();
@@ -156,6 +220,16 @@ class _FloatingState extends State<NativeFloating> {
                 card,
                 rtl,
                 WindowInsets.of(context).obscured,
+                (
+                  least: surface.tooltip ? 0 : look.floatWidth.least,
+                  most:
+                      card.maxWidth ??
+                      (surface.tooltip && card.isTextTooltip
+                          ? 250
+                          : look.floatWidth.most),
+                ),
+                tail == null ? 0 : look.tailGap,
+                placed,
               ),
               child: IgnorePointer(
                 ignoring: surface.tooltip,
@@ -165,18 +239,20 @@ class _FloatingState extends State<NativeFloating> {
                     FocusScope(
                       node: panel,
                       canRequestFocus: !surface.tooltip,
-                      child: Material(
-                        color: Color(colors.surface),
-                        elevation: 5,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(
-                            widget.theme.radius,
+                      child: CustomPaint(
+                        foregroundPainter: tail,
+                        child: PaperSurface(
+                          paper: paper.withPadding(EdgeInsets.zero),
+                          style: plain ? look.tooltip : null,
+                          child: SingleChildScrollView(
+                            padding: paper.padding,
+                            child: plain
+                                ? Text(
+                                    card.textContent ?? '',
+                                    textAlign: TextAlign.center,
+                                  )
+                                : widget.render(content),
                           ),
-                          side: BorderSide(color: Color(colors.muted)),
-                        ),
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.all(surface.tooltip ? 8 : 12),
-                          child: widget.render(surface.content),
                         ),
                       ),
                     ),
@@ -188,20 +264,38 @@ class _FloatingState extends State<NativeFloating> {
           },
           child: region(
             Semantics(
-              tooltip: surface.tooltip ? card.textContent : null,
+              tooltip: surface.tooltip && !navigation ? card.textContent : null,
               expanded: surface.hover ? null : visible,
-              child: GestureDetector(
-                onLongPress: surface.hover && !widget.disabled
-                    ? () => surface.change(true)
-                    : null,
-                child: child,
-              ),
+              child: touchable(child, held: navigation),
             ),
           ),
         ),
       ),
     );
+    return navigation || source is a.Button && source.fullWidth
+        ? host
+        : LabelWidth(child: host);
   }
+}
+
+/// Keeps a trigger as wide as its label in a column that stretches.
+class LabelWidth extends StatelessWidget {
+  const LabelWidth({required this.child, super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    widthFactor: 1,
+    heightFactor: 1,
+    child: child,
+  );
+}
+
+/// Where the last layout put the trigger, seen from the panel. The tail reads
+/// it while painting.
+class _Placed {
+  Rect? speaker;
 }
 
 /// Probe the panel locally before adding anything to the real hit path.
@@ -210,20 +304,31 @@ class _Placement extends SingleChildLayoutDelegate {
   final a.ArcaneHoverCard card;
   final bool rtl;
   final EdgeInsets insets;
-  _Placement(this.anchor, this.card, this.rtl, this.insets);
+  final ({double least, double most}) width;
+  final double gap;
+  final _Placed placed;
+  _Placement(
+    this.anchor,
+    this.card,
+    this.rtl,
+    this.insets,
+    this.width,
+    this.gap,
+    this.placed,
+  );
 
   @override
-  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
-      BoxConstraints(
-        maxWidth: math.max(
-          0,
-          math.min(
-            card.maxWidth ?? (card.isTextTooltip ? 250 : 360),
-            constraints.maxWidth - insets.horizontal - 16,
-          ),
-        ),
-        maxHeight: math.max(0, constraints.maxHeight - insets.vertical - 16),
-      );
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    final double most = math.max(
+      0,
+      math.min(width.most, constraints.maxWidth - insets.horizontal - 16),
+    );
+    return BoxConstraints(
+      minWidth: math.min(width.least, most),
+      maxWidth: most,
+      maxHeight: math.max(0, constraints.maxHeight - insets.vertical - 16),
+    );
+  }
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
@@ -239,10 +344,15 @@ class _Placement extends SingleChildLayoutDelegate {
       viewportWidth: size.width - insets.horizontal,
       viewportHeight: size.height - insets.vertical,
       position: card.position,
-      offset: card.offset.toDouble(),
+      offset: math.max(card.offset.toDouble(), gap),
       rtl: rtl,
     );
-    return Offset(position.left + insets.left, position.top + insets.top);
+    final Offset place = Offset(
+      position.left + insets.left,
+      position.top + insets.top,
+    );
+    placed.speaker = anchor.shift(-place);
+    return place;
   }
 
   @override
@@ -250,5 +360,7 @@ class _Placement extends SingleChildLayoutDelegate {
       anchor != old.anchor ||
       card != old.card ||
       rtl != old.rtl ||
-      insets != old.insets;
+      insets != old.insets ||
+      width != old.width ||
+      gap != old.gap;
 }

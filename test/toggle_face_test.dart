@@ -1,7 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'skins.dart';
+import 'theme_fonts.dart';
 
 void main() {
   for (final style in a.ButtonStyleId.values) {
@@ -61,4 +66,68 @@ void main() {
       expect(events, ['bold false', 'align right']);
     });
   }
+
+  group('with the faces of the themes', () {
+    setUpAll(loadThemeFonts);
+
+    testWidgets('a chosen toggle that is out of use keeps a readable label', (
+      WidgetTester tester,
+    ) async {
+      for (final MapEntry<String, a.ArcaneTheme> preset in presets.entries) {
+        for (final bool high in <bool>[false, true]) {
+          await show(
+            tester,
+            high ? preset.value.preferences(highContrast: true) : preset.value,
+            a.Collection(
+              children: <a.Widget>[
+                const a.ArcaneToggleButton(
+                  label: 'Bold',
+                  value: true,
+                  disabled: true,
+                ),
+                a.ArcaneToggleGroup(
+                  value: 'left',
+                  disabled: true,
+                  items: <a.ToggleGroupItem>[
+                    a.ToggleGroupItem.text('left', label: 'Left'),
+                    a.ToggleGroupItem.text('right', label: 'Right'),
+                  ],
+                  onChanged: (_) {},
+                ),
+              ],
+            ),
+          );
+          final Picture picture = await photograph(tester);
+          for (final String label in <String>['Bold', 'Left']) {
+            final Picture words = picture.crop(
+              tester.getRect(find.text(label)),
+            );
+            final Map<int, int> shades = <int, int>{};
+            for (int y = 0; y < words.height; y++) {
+              for (int x = 0; x < words.width; x++) {
+                shades.update(
+                  words.at(x, y),
+                  (int n) => n + 1,
+                  ifAbsent: () => 1,
+                );
+              }
+            }
+            final int ground = shades.entries
+                .reduce(
+                  (MapEntry<int, int> a, MapEntry<int, int> b) =>
+                      b.value > a.value ? b : a,
+                )
+                .key;
+            expect(
+              shades.keys
+                  .map((int ink) => a.contrastRatio(ink, ground))
+                  .reduce(math.max),
+              greaterThan(2),
+              reason: '${preset.key} $label, high contrast $high',
+            );
+          }
+        }
+      }
+    });
+  });
 }

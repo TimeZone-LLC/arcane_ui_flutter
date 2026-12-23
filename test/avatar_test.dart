@@ -4,43 +4,32 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('Neon initials retain intrinsic widths and overlap by 12 px', (
-    tester,
+  testWidgets('initials keep the square of their size in every preset', (
+    WidgetTester tester,
   ) async {
-    final theme = a.ArcaneTheme(
-      'Neon',
-      columns: a.ArcaneTheme.grid,
-      controls: const a.ControlConfig(buttonStyle: a.ButtonStyleId.neon),
-      colors: a.Palette.fromSeed(const a.ThemeSeed(primary: 0xff059669)),
-    );
-    await tester.pumpWidget(
-      ArcaneApp(
-        child: a.Theme(
-          data: theme,
-          child: const a.Center(
-            child: a.ArcaneAvatarGroup.toRight(
-              avatars: [
-                a.ArcaneAvatar(initials: 'AB'),
-                a.ArcaneAvatar(initials: 'C'),
-                a.ArcaneAvatar(initials: 'EF'),
-              ],
-            ),
+    for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+      const List<a.ArcaneAvatar> people = <a.ArcaneAvatar>[
+        a.ArcaneAvatar(initials: 'AB', size: a.AvatarSize.sm),
+        a.ArcaneAvatar(initials: 'C', size: a.AvatarSize.md),
+        a.ArcaneAvatar(initials: 'EF', size: a.AvatarSize.xl),
+      ];
+      await tester.pumpWidget(
+        ArcaneApp(
+          child: a.Theme(
+            data: theme,
+            child: const a.Center(child: a.Wrap(children: people)),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final rects =
-        tester
-            .widgetList<ClipOval>(find.byType(ClipOval))
-            .map((oval) => tester.getRect(find.byWidget(oval)))
-            .toList()
-          ..sort((a, b) => a.left.compareTo(b.left));
-    expect(rects, hasLength(3));
-    expect(rects[0].height, closeTo(27.6, 1));
-    expect(rects[1].width, lessThan(rects[0].width));
-    expect(rects[0].right - rects[1].left, closeTo(12, .01));
-    expect(rects[1].right - rects[2].left, closeTo(12, .01));
-    expect(find.bySemanticsLabel('AB'), findsOneWidget);
+      );
+      await tester.pumpAndSettle();
+      for (final a.ArcaneAvatar person in people) {
+        final double side = person.diameterFor(theme);
+        expect(
+          tester.getSize(find.bySemanticsLabel(person.initials!)),
+          Size.square(side),
+          reason: theme.name,
+        );
+      }
+    }
   });
 }

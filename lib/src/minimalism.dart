@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui_flutter/src/fonts.dart';
+import 'package:arcane_ui_flutter/src/pixels.dart';
 import 'package:arcane_ui_flutter/src/visible_animation.dart';
 import 'package:flutter/rendering.dart' show RenderTransform;
 import 'package:flutter/widgets.dart';
@@ -190,10 +192,13 @@ class _MinimalismState extends State<NativeMinimalism>
             onFocusChange: (value) => setState(() => focused = value),
             child: _RevealSlide(
               progress,
-              child: FadeTransition(
-                opacity: progress,
-                alwaysIncludeSemantics: true,
-                child: widget.render(w.child),
+              child: anchored(
+                widget.theme,
+                FadeTransition(
+                  opacity: progress,
+                  alwaysIncludeSemantics: true,
+                  child: widget.render(w.child),
+                ),
               ),
             ),
           ),
@@ -218,44 +223,66 @@ class _MinimalismState extends State<NativeMinimalism>
 
   Widget _datum(a.MinimalismDatum line) {
     final colors = widget.theme.colors;
+    final String font = widget.theme.typefaces.mono;
+    const double gap = 10, leastRule = 16;
     final mark = ExcludeSemantics(
       child: Text('+', style: TextStyle(color: Color(colors.ink))),
     );
+    final TextStyle type = TextStyle(
+      fontFamily: font,
+      fontFamilyFallback: faceFallback(font),
+      fontSize: a.crispSize(font, 10),
+      height: 1.6,
+      letterSpacing: a.isBitmapFace(font) ? 0 : .8,
+      color: Color(colors.muted),
+    );
+    final String label = line.label.toUpperCase();
     return DefaultTextStyle(
-      style: TextStyle(
-        fontFamily: widget.theme.fonts?.mono ?? 'monospace',
-        fontSize: 10,
-        height: 1.6,
-        letterSpacing: .8,
-        color: Color(colors.muted),
-      ),
-      child: Row(
-        spacing: 10,
-        children: [
-          mark,
-          Flexible(
-            flex: 3,
-            child: Text(line.label.toUpperCase(), semanticsLabel: line.label),
-          ),
-          Expanded(
-            child: RepaintBoundary(
-              child: CustomPaint(
-                size: const Size(0, 1),
-                painter: _DatumRule(
-                  finished ? null : clock,
-                  Color(colors.roles?.border ?? colors.muted),
-                  Directionality.of(context),
+      style: type,
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          double width(String words) {
+            final TextPainter pen = TextPainter(
+              text: TextSpan(text: words, style: type),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout();
+            final double width = pen.width.ceilToDouble();
+            pen.dispose();
+            return width;
+          }
+
+          final double room =
+              bounds.maxWidth - 2 * width('+') - 4 * gap - leastRule;
+          // Words that do not fit give way by their length.
+          final double fit = (room / (width(label) + width(line.value ?? '')))
+              .clamp(0, 1);
+          return Row(
+            spacing: gap,
+            children: [
+              mark,
+              _DatumText(label, name: line.label, most: width(label) * fit),
+              Expanded(
+                child: anchored(
+                  widget.theme,
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      size: const Size(0, 1),
+                      painter: _DatumRule(
+                        finished ? null : clock,
+                        Color(colors.roles?.border ?? colors.muted),
+                        Directionality.of(context),
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          if (line.value != null)
-            Flexible(
-              flex: 3,
-              child: Text(line.value!, textAlign: TextAlign.end),
-            ),
-          mark,
-        ],
+              if (line.value case final String value?)
+                _DatumText(value, end: true, most: width(value) * fit),
+              mark,
+            ],
+          );
+        },
       ),
     );
   }
@@ -289,25 +316,31 @@ class _MinimalismState extends State<NativeMinimalism>
       return WidgetSpan(
         alignment: PlaceholderAlignment.baseline,
         baseline: TextBaseline.alphabetic,
-        child: Stack(
-          children: [
-            Text.rich(original),
-            Positioned.fill(
-              child: Text(
-                unit.glyph(
-                  fraction < .3
-                      ? 0
-                      : fraction < .48
-                      ? 1
-                      : 2,
-                ),
-                style: TextStyle(
-                  fontFamily: 'monospace',
-                  color: ink.withValues(alpha: fraction < .48 ? .55 : .45),
+        // The line enlarges this box, text included.
+        child: MediaQuery.withNoTextScaling(
+          child: Stack(
+            children: [
+              Text.rich(original),
+              Positioned.fill(
+                child: Text(
+                  unit.glyph(
+                    fraction < .3
+                        ? 0
+                        : fraction < .48
+                        ? 1
+                        : 2,
+                  ),
+                  style: TextStyle(
+                    fontFamily: widget.theme.typefaces.mono,
+                    fontFamilyFallback: faceFallback(
+                      widget.theme.typefaces.mono,
+                    ),
+                    color: ink.withValues(alpha: fraction < .48 ? .55 : .45),
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }
@@ -335,49 +368,82 @@ class _MinimalismState extends State<NativeMinimalism>
   }
 
   Widget _orbit(a.MinimalismOrbit orbit) {
-    const mark = ExcludeSemantics(child: Text('+'));
-    return AspectRatio(
-      aspectRatio: 1,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          for (final side in [.64, .42, .2])
-            FractionallySizedBox(
-              widthFactor: side,
-              heightFactor: side,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: Color(widget.theme.colors.ink).withValues(alpha: .2),
+    // The marks belong to the drawing, which does not grow with the text.
+    const mark = ExcludeSemantics(
+      child: Text('+', textScaler: TextScaler.noScaling),
+    );
+    // A low or narrow box leaves room beside the circles.
+    return Align(
+      heightFactor: 1,
+      child: AspectRatio(
+        aspectRatio: 1,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            for (final side in [.64, .42, .2])
+              FractionallySizedBox(
+                widthFactor: side,
+                heightFactor: side,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Color(widget.theme.colors.ink)
+                          .withValues(alpha: .2),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [mark, mark],
                   ),
                 ),
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [mark, mark],
-                ),
               ),
+            const Center(child: mark),
+            Flow.unwrapped(
+              clipBehavior: Clip.none,
+              delegate: _Tracks(orbit, clock),
+              children: [
+                for (var i = 0; i < orbit.count; i++)
+                  RepaintBoundary(
+                    key: orbit.children.isEmpty || orbit.children[i].key == null
+                        ? null
+                        : ValueKey(orbit.children[i].key),
+                    child: orbit.children.isEmpty
+                        ? mark
+                        : widget.render(orbit.children[i]),
+                  ),
+              ],
             ),
-          const Center(child: mark),
-          Flow.unwrapped(
-            clipBehavior: Clip.none,
-            delegate: _Tracks(orbit, clock),
-            children: [
-              for (var i = 0; i < orbit.count; i++)
-                RepaintBoundary(
-                  key: orbit.children.isEmpty || orbit.children[i].key == null
-                      ? null
-                      : ValueKey(orbit.children[i].key),
-                  child: orbit.children.isEmpty
-                      ? mark
-                      : widget.render(orbit.children[i]),
-                ),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+/// Label or value at one end of a ruled line. A long one wraps and leaves the
+/// rest of [width] to the rule.
+class _DatumText extends StatelessWidget {
+  const _DatumText(
+    this.data, {
+    required this.most,
+    this.name,
+    this.end = false,
+  });
+  final String data;
+  final String? name;
+  final double most;
+  final bool end;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: most),
+    child: Text(
+      data,
+      semanticsLabel: name,
+      textAlign: end ? TextAlign.end : null,
+    ),
+  );
 }
 
 // Keep both the opacity layer and its translation on the paint path.
@@ -440,8 +506,9 @@ class _DatumRule extends CustomPainter {
     );
     final width = size.width * progress;
     final left = direction == TextDirection.rtl ? size.width - width : 0.0;
+    final PixelGrid grid = PixelGrid(canvas);
     canvas.drawRect(
-      Rect.fromLTWH(left, 0, width, size.height),
+      Rect.fromLTWH(left, grid.y(0), width, grid.level(size.height)),
       Paint()..color = color,
     );
   }

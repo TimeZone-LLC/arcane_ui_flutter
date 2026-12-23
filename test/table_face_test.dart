@@ -54,11 +54,13 @@ void main() {
           // The two tables share typography but can have different insets.
           final expected = switch (style) {
             a.ButtonStyleId.ascii => grid == data ? 215.97 : 227.97,
-            a.ButtonStyleId.neon => grid == data ? 196.38 : 208.38,
+            a.ButtonStyleId.neon => 147.8,
             a.ButtonStyleId.minimalism || a.ButtonStyleId.shadcn => 157.67,
-            a.ButtonStyleId.neucomic => 197.91,
-            a.ButtonStyleId.neubrutalism => grid == data ? 212.48 : 228.48,
+            a.ButtonStyleId.neucomic => 186.1,
+            a.ButtonStyleId.neubrutalism => grid == data ? 203.0 : 219.0,
+            a.ButtonStyleId.knowledgeBase => 155.5,
             a.ButtonStyleId.win95 => null,
+            a.ButtonStyleId.arcane || a.ButtonStyleId.studio => null,
           };
           if (expected != null) {
             expect(

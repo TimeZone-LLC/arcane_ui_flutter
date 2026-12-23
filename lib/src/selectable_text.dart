@@ -1,4 +1,5 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui_flutter/src/text_chrome.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -22,8 +23,12 @@ class _NativeSelectableTextState extends State<NativeSelectableText> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      SelectionArea(focusNode: _selection, child: widget.child);
+  Widget build(BuildContext context) => SelectionArea(
+    focusNode: _selection,
+    selectionControls: selectionControls(context),
+    contextMenuBuilder: selectionToolbar,
+    child: widget.child,
+  );
 }
 
 /// Flutter rounds each line's advance separately. Round the cumulative

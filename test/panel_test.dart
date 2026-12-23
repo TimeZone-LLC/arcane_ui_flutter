@@ -2,9 +2,18 @@ import 'dart:ui' show SemanticsRole;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/dialog_face.dart';
+import 'package:arcane_ui_flutter/src/fonts.dart';
 import 'package:flutter/material.dart' as f;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'skins.dart';
+
+final Finder closeMark = find.descendant(
+  of: find.byType(PanelClose),
+  matching: find.byType(LucideMark),
+);
 
 class _PanelExample extends a.StatefulWidget {
   final bool conditional;
@@ -76,6 +85,57 @@ class _OpenState extends a.State<_PanelExample> {
 }
 
 void main() {
+  for (final String part in <String>['dialog', 'palette']) {
+    testWidgets('an open $part keeps its text and focus in a new theme', (
+      WidgetTester tester,
+    ) async {
+      holdStill(tester);
+      final a.PlatformServices services = a.PlatformServices();
+      Future<void> put(a.ArcaneTheme theme) async {
+        await tester.pumpWidget(
+          ArcaneApp(
+            services: services,
+            child: a.Theme(
+              data: theme,
+              child: a.Screen(
+                child: part == 'dialog'
+                    ? a.ArcaneDialog(
+                        isOpen: true,
+                        title: 'Rename list',
+                        onClose: () {},
+                        child: const a.TextInput(label: 'Name'),
+                      )
+                    : a.ArcaneCommand(
+                        isOpen: true,
+                        onClose: () {},
+                        groups: <a.CommandGroup>[
+                          a.CommandGroup(
+                            items: <a.CommandItem>[
+                              a.CommandItem(label: 'Books', onSelect: () {}),
+                            ],
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await put(a.ArcaneTheme.knowledgeBase);
+      await tester.enterText(find.byType(f.EditableText), 'Bo');
+      for (final a.ArcaneTheme theme in a.ArcaneTheme.presets) {
+        await put(theme);
+        final f.EditableText editor = tester.widget(
+          find.byType(f.EditableText),
+        );
+        expect(editor.controller.text, 'Bo', reason: theme.name);
+        expect(editor.focusNode.hasPrimaryFocus, isTrue, reason: theme.name);
+      }
+    });
+  }
+
   for (final control in ['combobox', 'select dialog']) {
     testWidgets(
       'delayed choices in $control keep the latest search and select its match',
@@ -283,7 +343,7 @@ void main() {
       expect(labels(), contains('Option'));
       expect(labels(), contains('Close'));
       expect(labels(), isNot(contains('Trigger')));
-      await tester.tap(find.text('Close'));
+      await tester.tap(find.byType(PanelClose));
       await tester.pumpAndSettle();
       expect(labels(), contains('Trigger'));
       expect(labels(), isNot(contains('Option')));
@@ -351,9 +411,11 @@ void main() {
       );
       await tester.pumpAndSettle();
       final target = tester.getSemantics(find.byType(f.EditableText));
+      final field = tester.getRect(find.byType(f.TextField));
+      expect(target.rect.height, greaterThanOrEqualTo(field.height));
       expect(
-        target.rect.height,
-        tester.getSize(find.byType(f.TextField)).height,
+        tester.getRect(find.text('Files')).top,
+        greaterThanOrEqualTo(field.bottom),
       );
       expect(target.label, startsWith('Search commands'));
       expect(
@@ -563,9 +625,9 @@ void main() {
               child: content,
             ),
           ),
-          const f.Rect.fromLTWH(0, 450, 800, 150),
+          const f.Rect.fromLTWH(144, 450, 512, 150),
         );
-        expect(find.text('Close'), findsNothing);
+        expect(find.byType(PanelClose), findsNothing);
         expect(
           await bounds(
             const a.ArcaneSheet.top(
@@ -575,7 +637,7 @@ void main() {
               child: content,
             ),
           ),
-          const f.Rect.fromLTWH(0, 0, 800, 300),
+          const f.Rect.fromLTWH(144, 0, 512, 300),
         );
         expect(
           await bounds(
@@ -586,12 +648,43 @@ void main() {
               child: content,
             ),
           ),
-          const f.Rect.fromLTWH(0, 420, 800, 180),
+          const f.Rect.fromLTWH(144, 420, 512, 180),
         );
-        expect(find.text('Close'), findsNothing);
+        expect(find.byType(PanelClose), findsNothing);
       },
     );
   }
+  testWidgets('Tab works on the page that replaces an open dialog', (
+    tester,
+  ) async {
+    Future<void> show(a.Widget child) async {
+      await tester.pumpWidget(ArcaneApp(child: a.Screen(child: child)));
+      await tester.pumpAndSettle();
+    }
+
+    f.FocusNode? focus() => f.FocusManager.instance.primaryFocus;
+    await show(const a.TextInput(label: 'Shelf', autofocus: true));
+    await show(
+      a.ArcaneDialog(
+        isOpen: true,
+        title: 'Edit book',
+        onClose: () {},
+        child: a.Button(label: 'Save', onPressed: () {}),
+      ),
+    );
+    await show(a.Button(label: 'Next', onPressed: () {}));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(focus()?.context?.mounted, isTrue);
+    expect(
+      find.descendant(
+        of: find.byElementPredicate((e) => e == focus()!.context),
+        matching: find.text('Next'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Escape leaves a protected command search and its text intact', (
     tester,
   ) async {
@@ -729,7 +822,7 @@ void main() {
               await key(LogicalKeyboardKey.tab);
               expect(scope.hasFocus, isTrue);
               expect(trigger.hasFocus, isFalse);
-              if (f.Focus.of(tester.element(find.text('Close'))).hasFocus) {
+              if (f.Focus.of(tester.element(closeMark)).hasFocus) {
                 reachedClose = true;
               }
             }

@@ -5,12 +5,13 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui_flutter/src/cell_frame.dart';
+import 'package:arcane_ui_flutter/src/fonts.dart';
+import 'package:arcane_ui_flutter/src/pixels.dart';
 import 'package:arcane_ui_flutter/src/visible_animation.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-
-const _artFallback = ['Hack', 'SFMono-Regular', 'Consolas', 'monospace'];
 
 class NativeScene extends StatefulWidget {
   final a.AsciiField config;
@@ -342,7 +343,7 @@ class _GlyphCache {
     fontSize: 12,
     // The scene face gives Braille, blocks and spaces the same advance.
     fontFamily: 'ArcaneMono',
-    fontFamilyFallback: _artFallback,
+    fontFamilyFallback: artFallback,
     height: 1,
     color: Colors.white,
   );
@@ -728,7 +729,7 @@ class _ArtState extends State<NativeArt> {
     final meter = art.showcase && art.percent != null;
     final style = TextStyle(
       fontFamily: 'ArcaneMono',
-      fontFamilyFallback: _artFallback,
+      fontFamilyFallback: artFallback,
       fontSize: meter
           ? 16
           : showcase
@@ -736,12 +737,16 @@ class _ArtState extends State<NativeArt> {
           : art.heading
           ? 14
           : 12,
-      height: showcase ? 1.15 : 1,
+      height: showcase
+          ? 1.15
+          : art.picture == null && !art.heading && !meter
+          ? 1.18
+          : 1,
       color: Color(
         meter
             ? art.palette.green
             : art.picture == null
-            ? theme.colors.textInk(theme.colors.accent)
+            ? theme.colors.accentInk
             : art.palette.foreground,
       ),
     );
@@ -782,7 +787,9 @@ class _ArtState extends State<NativeArt> {
         ? text
         : FittedBox(
             fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
+            alignment: art.picture == null
+                ? AlignmentDirectional.centerStart
+                : Alignment.center,
             child: text,
           );
   }
@@ -829,17 +836,29 @@ class NativeFrame extends StatelessWidget {
     final palette = frame.palette ?? theme.colors.roles;
     final primary = Color(palette?.primary ?? theme.colors.accent);
     final secondary = Color(palette?.accentForeground ?? theme.colors.ink);
+    final heavy = frame.style == a.AsciiFrameStyle.heavy;
+    final bool field = frame.style == a.AsciiFrameStyle.field;
+    final cells = frame.cells(theme);
+    final (double across, double down) = frame.insets(theme);
     final ink = dotted
         ? primary.withValues(alpha: .56)
         : Color(theme.colors.muted);
     const mono = TextStyle(
       fontFamily: 'ArcaneMono',
-      fontFamilyFallback: _artFallback,
+      fontFamilyFallback: artFallback,
       height: 1,
       fontSize: 14,
     );
-    const inset = 16 + 12.8 * .602;
+    final double edge =
+        cells || dotted || diagonal || frame.style == a.AsciiFrameStyle.corners
+        ? 0
+        : heavy
+        ? 3
+        : 1;
+    final double inset = edge + 16 + 12.8 * .602;
     return Stack(
+      // The corners belong to the box, so both take the width on offer.
+      fit: StackFit.passthrough,
       children: [
         if (frame.motif case final art?)
           for (final reverse in [false, true])
@@ -866,24 +885,83 @@ class NativeFrame extends StatelessWidget {
               ),
             ),
         Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: frame.horizontalPadding,
-            vertical: dotted || diagonal
-                ? frame.horizontalPadding
-                : frame.verticalPadding ?? 14,
-          ),
+          padding: EdgeInsets.symmetric(horizontal: across, vertical: down),
           decoration: BoxDecoration(
-            border:
-                dotted || diagonal || frame.style == a.AsciiFrameStyle.corners
-                ? null
-                : Border.all(
-                    color: ink,
-                    width: frame.style == a.AsciiFrameStyle.heavy ? 3 : 1,
-                  ),
+            border: switch (edge) {
+              0 => null,
+              3 => TwinBorder(ink),
+              _ => crisp(theme, Border.all(color: ink)),
+            },
           ),
           child: child,
         ),
-        if (dotted)
+        if (cells)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: CellFramePainter(
+                  textDirection: Directionality.of(context),
+                  CellFrame(
+                    ink: dotted
+                        ? ink
+                        : Color(
+                            frame.cornerColor?.value ??
+                                palette?.border ??
+                                theme.colors.muted,
+                          ),
+                    corner: heavy || field
+                        ? CellCorner.square
+                        : CellCorner.round,
+                    rule: heavy
+                        ? CellRule.twin
+                        : dotted
+                        ? CellRule.dashed
+                        : CellRule.single,
+                    mark: dotted
+                        ? CellMark.spark
+                        : field
+                        ? CellMark.tick
+                        : null,
+                  ),
+                ),
+                child: dotted
+                    ? LayoutBuilder(
+                        builder: (_, bounds) => bounds.maxHeight <= 48
+                            ? const SizedBox.expand()
+                            : Stack(
+                                children: <Widget>[
+                                  Positioned(
+                                    right: 0,
+                                    top: 16,
+                                    bottom: 16,
+                                    width: cellWidth,
+                                    child: _RailStar(
+                                      height: bounds.maxHeight - 32,
+                                      motion: motion,
+                                      child: ExcludeSemantics(
+                                        child: Text(
+                                          '✦',
+                                          textAlign: TextAlign.center,
+                                          textScaler: TextScaler.noScaling,
+                                          style: mono.copyWith(
+                                            fontSize: 16,
+                                            color: Color(
+                                              palette?.warning ??
+                                                  theme.colors.accent,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      )
+                    : const SizedBox.expand(),
+              ),
+            ),
+          )
+        else if (dotted)
           Positioned.fill(
             child: IgnorePointer(
               child: ExcludeSemantics(
@@ -952,23 +1030,24 @@ class NativeFrame extends StatelessWidget {
             ),
           )
         else
-          for (final (index, glyph) in frame.corners.indexed)
+          for (final (int index, String glyph) in frame.corners.indexed)
             if (glyph.isNotEmpty)
               Positioned(
-                left: index.isEven ? 0 : null,
-                right: index.isOdd ? 0 : null,
-                top: index < 2 ? 0 : null,
-                bottom: index >= 2 ? 0 : null,
+                left: index.isEven ? edge : null,
+                right: index.isOdd ? edge : null,
+                top: index < 2 ? edge : null,
+                bottom: index >= 2 ? edge : null,
                 child: ExcludeSemantics(
                   child: IgnorePointer(
                     child: Text(
                       glyph,
+                      textDirection: TextDirection.ltr,
                       textScaler: TextScaler.noScaling,
                       style: mono.copyWith(
+                        fontSize: frame.cornerSize,
                         color: frame.cornerColor == null
                             ? (diagonal ? secondary : ink)
                             : Color(frame.cornerColor!.value),
-                        fontSize: frame.cornerSize,
                       ),
                     ),
                   ),
@@ -1221,7 +1300,7 @@ class _DecodeState extends State<NativeDecode>
           style: TextStyle(
             color: widget.ink,
             fontFamily: 'ArcaneMono',
-            fontFamilyFallback: const ['monospace'],
+            fontFamilyFallback: artFallback,
           ).merge(widget.style),
         ),
       ),

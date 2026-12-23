@@ -112,12 +112,18 @@ void main() {
           );
           final value = tester.widget<f.Text>(find.text('16 gigabytes'));
           expect(value.style!.color, const f.Color(0xff115577));
-          expect(value.style!.fontSize, 16);
+          expect(value.style!.fontSize, a.crispSize(theme.font, 16));
           for (final name in ['Requests 1521', 'Reviews 3287', 'Time 7m']) {
             expect(find.bySemanticsLabel(name), findsOneWidget);
           }
+          // These themes set every digit on its own.
+          final reviews =
+              theme == a.ArcaneTheme.neuComic ||
+                  theme == a.ArcaneTheme.neubrutalism
+              ? '8'
+              : '3287';
           expect(
-            tester.getTopLeft(find.text('3287')).dy,
+            tester.getTopLeft(find.text(reviews)).dy,
             greaterThanOrEqualTo(
               tester.getBottomLeft(find.text('Requests')).dy + 23,
             ),

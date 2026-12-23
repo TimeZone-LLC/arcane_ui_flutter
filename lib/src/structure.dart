@@ -1,7 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui/comic_face.dart';
+import 'package:arcane_ui_flutter/src/classic.dart';
+import 'package:arcane_ui_flutter/src/fonts.dart';
+import 'package:arcane_ui_flutter/src/looks/comic_art.dart';
+import 'package:arcane_ui_flutter/src/pixels.dart';
 import 'package:arcane_ui_flutter/src/pulse.dart';
+import 'package:arcane_ui_flutter/src/studio.dart' show FineBox;
+import 'package:arcane_ui_flutter/src/whole_pixels.dart';
 import 'package:flutter/material.dart';
 
 Widget nativeSkeleton(
@@ -22,51 +29,84 @@ Widget nativeSkeleton(
         final height = item.circle
             ? math.min(box.maxHeight, width)
             : item.extent;
-        final style = theme.controls?.buttonStyle;
+        final style = theme.controls.buttonStyle;
         final ascii = style == a.ButtonStyleId.ascii;
         final classic = style == a.ButtonStyleId.win95;
         final color = Color(item.surface(theme));
         final brutal = style == a.ButtonStyleId.neubrutalism;
-        final dark = theme.colors.roles?.isDark == true;
-        final edge = dark ? const Color(0xff080808) : Colors.black;
-        final depth = dark ? 1.0 : 2.0;
-        final shape = Container(
-          width: item.circle ? height : width,
-          height: height,
-          decoration: BoxDecoration(
-            color: ascii || classic ? null : color,
-            border: brutal ? Border.all(width: 2, color: edge) : null,
-            boxShadow: brutal
-                ? [BoxShadow(color: edge, offset: Offset(depth, depth))]
-                : null,
-            gradient: style == a.ButtonStyleId.minimalism
-                ? LinearGradient(
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                    tileMode: TileMode.repeated,
-                    colors: [color, Color(theme.colors.background)],
-                    stops: const [.75, .75],
-                    transform: const _StripePeriod(),
-                  )
-                : null,
-            borderRadius: BorderRadius.circular(item.radius(theme)),
-          ),
-          child: ascii
-              ? ClipRect(
-                  child: Text(
-                    '░░▒▒▓▓▒▒' * 9,
-                    style: TextStyle(
-                      fontSize: 16,
-                      height: 1,
-                      fontFamily: 'ArcaneMono',
-                      color: color,
-                    ),
-                  ),
-                )
-              : classic
-              ? CustomPaint(painter: _Dither(dark))
-              : null,
-        );
+        final a.ComicPrint? print = a.ComicPrint.of(theme);
+        final a.ThemePalette? palette = theme.colors.roles;
+        final book = style == a.ButtonStyleId.knowledgeBase ? palette : null;
+        final Widget shape = classic && palette != null
+            ? CustomPaint(
+                size: Size(item.circle ? height : width, height),
+                painter: Dither(palette),
+                foregroundPainter: ClassicBevel(palette, ClassicEdge.pane),
+              )
+            : Container(
+                width: item.circle ? height : width,
+                height: height,
+                decoration: print != null
+                    ? InkBox(
+                        fill: color,
+                        line: color,
+                        edge: ComicEdge.none,
+                        dots: ComicDots.even,
+                        dot: Color(print.grain),
+                        dotRadius: 1,
+                        radius: item.radius(theme),
+                      )
+                    : style == a.ButtonStyleId.studio
+                    ? FineBox(fill: color, radius: item.radius(theme))
+                    : BoxDecoration(
+                        color: ascii ? null : color,
+                        border: brutal
+                            ? Border.all(
+                                width: 3,
+                                color: Color(theme.borderColor),
+                              )
+                            : book == null
+                            ? null
+                            : item.circle
+                            ? Border.all(color: Color(book.input))
+                            : Border(
+                                bottom: BorderSide(color: Color(book.input)),
+                              ),
+                        gradient: style == a.ButtonStyleId.minimalism
+                            ? LinearGradient(
+                                begin: Alignment.centerLeft,
+                                end: Alignment.centerRight,
+                                tileMode: TileMode.repeated,
+                                // The gaps keep a tint so that a circle stays round.
+                                colors: [
+                                  color,
+                                  Color.lerp(
+                                    Color(theme.colors.background),
+                                    color,
+                                    .45,
+                                  )!,
+                                ],
+                                stops: const [.75, .75],
+                                transform: const _StripePeriod(),
+                              )
+                            : null,
+                        borderRadius: BorderRadius.circular(item.radius(theme)),
+                      ),
+                child: ascii
+                    ? ClipRect(
+                        child: Text(
+                          '░░▒▒▓▓▒▒' * 9,
+                          style: TextStyle(
+                            fontSize: 16,
+                            height: 1,
+                            fontFamily: 'ArcaneMono',
+                            fontFamilyFallback: faceFallback('ArcaneMono'),
+                            color: color,
+                          ),
+                        ),
+                      )
+                    : null,
+              );
         final pulse = item.pulse(theme);
         final moving =
             pulse != null && !MediaQuery.disableAnimationsOf(context);
@@ -104,35 +144,6 @@ class _StripePeriod extends GradientTransform {
       Matrix4.diagonal3Values(8 / math.max(1, bounds.width), 1, 1);
 }
 
-class _Dither extends CustomPainter {
-  final bool dark;
-  const _Dither(this.dark);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..isAntiAlias = false
-      ..color = Colors.white;
-    canvas.drawRect(Offset.zero & size, paint);
-    paint.color = const Color(0xffc0c0c0);
-    final dots = Path();
-    for (double y = 1; y < size.height - 1; y++) {
-      for (double x = 1 + y % 2; x < size.width - 1; x += 2) {
-        dots.addRect(Rect.fromLTWH(x, y, 1, 1));
-      }
-    }
-    canvas.drawPath(dots, paint);
-    paint.color = dark ? const Color(0xff1c1c1c) : const Color(0xff808080);
-    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, 1), paint);
-    canvas.drawRect(Rect.fromLTWH(0, 0, 1, size.height), paint);
-    paint.color = dark ? const Color(0xff8e8e8e) : Colors.white;
-    canvas.drawRect(Rect.fromLTWH(0, size.height - 1, size.width, 1), paint);
-    canvas.drawRect(Rect.fromLTWH(size.width - 1, 0, 1, size.height), paint);
-  }
-
-  @override
-  bool shouldRepaint(_Dither oldDelegate) => oldDelegate.dark != dark;
-}
-
 Widget nativeSeparator(
   a.ArcaneSeparator item,
   a.ArcaneTheme theme,
@@ -140,112 +151,115 @@ Widget nativeSeparator(
 ) {
   final vertical = item.vertical;
   final style = item.labelStyle(theme);
-  final id = theme.controls?.buttonStyle;
+  final id = theme.controls.buttonStyle;
   final terminal = id == a.ButtonStyleId.ascii;
   final classic = id == a.ButtonStyleId.win95;
-  final comic = id == a.ButtonStyleId.neucomic;
-  final bold = comic || id == a.ButtonStyleId.neubrutalism;
   final palette = theme.colors.roles;
-  final dark = palette?.isDark == true;
   final label = item.caption;
   final icon = item.icon;
   final captioned = !vertical && label != null && label.isNotEmpty;
-  final stacked =
-      captioned && icon == null && (classic || id == a.ButtonStyleId.neon);
   final color = Color(item.ruleColor(theme));
+  final thickness = item.ruleWidth(theme);
   final margin = item.margin ?? 0;
-  Widget line({bool inset = false}) {
-    final bevel = inset && classic && item.color == null && !item.dashed;
-    final shade = BorderSide(color: Color(dark ? 0xff1c1c1c : 0xff808080));
-    final highlight = BorderSide(color: Color(dark ? 0xff8e8e8e : 0xffffffff));
+  if (item is a.CardRule && terminal) {
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: double.infinity,
+        height: thickness,
+        child: CustomPaint(painter: _CardLine(color)),
+      ),
+    );
+  }
+  Widget line() {
+    final bevel =
+        classic && palette != null && item.color == null && !item.dashed;
     final paint = item.dashed
         ? CustomPaint(painter: _Dashes(vertical, color))
         : bevel
-        ? DecoratedBox(
-            decoration: BoxDecoration(
-              border: vertical
-                  ? Border(left: shade, right: highlight)
-                  : Border(top: shade, bottom: highlight),
-            ),
-          )
-        : ColoredBox(color: color);
+        ? CustomPaint(painter: _Groove(a.ClassicEdges.of(palette), vertical))
+        : DecoratedBox(decoration: crispFill(theme, color));
     if (vertical) {
       return LayoutBuilder(
         builder: (_, box) => SizedBox(
-          width: bevel ? 2 : item.thickness,
+          width: bevel ? 2 : thickness,
           height: item.height ?? (box.hasBoundedHeight ? box.maxHeight : 20),
           child: paint,
         ),
       );
     }
     return SizedBox(
-      height: bevel ? 2 : item.thickness,
+      height: bevel ? 2 : thickness,
       width: double.infinity,
       child: paint,
     );
   }
 
   Widget content() {
-    if (vertical || (!captioned && icon == null)) return line(inset: classic);
-    if (stacked) {
-      // Keep the caption and the lower rule visible inside Flutter's layout.
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          line(inset: true),
-          Text(
-            label,
-            style: TextStyle(
-              color: Color(palette?.foreground ?? theme.colors.ink),
-              fontSize: 16,
-              fontFamily: theme.font,
-              height: 1.6,
-            ),
-          ),
-          line(),
-        ],
-      );
-    }
-    final row = LayoutBuilder(
-      builder: (_, bounds) => Row(
-        spacing: style == null
-            ? 8
-            : terminal
-            ? 0
-            : 16,
+    if (vertical || (!captioned && icon == null)) {
+      final lozenge = item.ornament(theme);
+      if (lozenge == 0) return line();
+      return Row(
+        spacing: 4 + lozenge / 2,
         children: [
           Expanded(child: line()),
-          if (terminal && captioned) const Spacer(),
-          if (icon != null) render(icon),
-          if (captioned)
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: bounds.maxWidth * .6),
-              child: Text(
-                bold ? label.toUpperCase() : label,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: terminal
-                      ? color
-                      : Color(style?.color?.value ?? theme.colors.muted),
-                  fontSize: style?.fontSize,
-                  fontFamily: style?.fontFamily,
-                  height: style?.height,
-                  letterSpacing: style?.letterSpacing,
-                  fontWeight: style?.fontWeight == a.FontWeight.w500
-                      ? FontWeight.w500
-                      : FontWeight.normal,
+          SizedBox.square(
+            // The rule keeps its own height. The lozenge stands over it.
+            dimension: thickness,
+            child: OverflowBox(
+              maxWidth: lozenge,
+              maxHeight: lozenge,
+              child: Transform.rotate(
+                angle: math.pi / 4,
+                child: ColoredBox(
+                  color: color,
+                  child: SizedBox.square(dimension: lozenge),
                 ),
               ),
             ),
-          if (terminal && captioned) const Spacer(),
+          ),
+          Expanded(child: line()),
+        ],
+      );
+    }
+    return LayoutBuilder(
+      builder: (_, bounds) => Row(
+        spacing: item.labelGap(theme),
+        children: [
+          Expanded(child: line()),
+          if (icon != null)
+            DefaultTextStyle.merge(
+              style: TextStyle(color: Color(theme.colors.muted)),
+              child: render(icon),
+            ),
+          if (captioned)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: bounds.maxWidth * .6),
+              child: WholePixels.when(
+                classic,
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Color(style?.color?.value ?? theme.colors.muted),
+                    fontSize: style?.fontSize,
+                    fontFamily: style?.fontFamily,
+                    fontFamilyFallback: faceFallback(style?.fontFamily),
+                    height: style?.height,
+                    letterSpacing: style?.letterSpacing,
+                    fontFeatures: style?.smallCaps ?? false
+                        ? const [FontFeature.enable('smcp')]
+                        : null,
+                    fontWeight: style?.fontWeight == null
+                        ? FontWeight.normal
+                        : FontWeight.values[style!.fontWeight!.index],
+                  ),
+                ),
+              ),
+            ),
           Expanded(child: line()),
         ],
       ),
     );
-    return bold && captioned
-        ? ColoredBox(color: Color(comic ? 0xff171717 : 0xff000000), child: row)
-        : row;
   }
 
   final body = Padding(
@@ -265,20 +279,63 @@ Widget nativeSeparator(
         );
 }
 
+/// Runs past the padding of a card, up to the rules of its frame.
+class _CardLine extends CustomPainter {
+  const _CardLine(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawRect(
+    PixelGrid(canvas)
+        .across(size.height / 2, -4.5, size.width + 4.5, size.height),
+    Paint()..color = color,
+  );
+
+  @override
+  bool shouldRepaint(_CardLine old) => old.color != color;
+}
+
+/// A shaded line next to a lit one, cut into the face.
+class _Groove extends CustomPainter {
+  const _Groove(this.edges, this.vertical);
+  final a.ClassicEdges edges;
+  final bool vertical;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final (int i, int color) in <int>[
+      edges.shade,
+      edges.highlight,
+    ].indexed) {
+      canvas.drawRect(
+        vertical
+            ? Rect.fromLTWH(i.toDouble(), 0, 1, size.height)
+            : Rect.fromLTWH(0, i.toDouble(), size.width, 1),
+        pixelPaint(color),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Groove old) =>
+      edges != old.edges || vertical != old.vertical;
+}
+
 class _Dashes extends CustomPainter {
   final bool vertical;
   final Color color;
   const _Dashes(this.vertical, this.color);
   @override
   void paint(Canvas canvas, Size size) {
-    final brush = Paint()..color = color;
-    final extent = vertical ? size.height : size.width;
+    final PixelGrid grid = PixelGrid(canvas);
+    final Paint brush = Paint()..color = color;
+    final double extent = vertical ? size.height : size.width;
     for (double start = 0; start < extent; start += 8) {
-      final length = math.min(4.0, extent - start);
+      final double end = math.min(start + 4, extent);
       canvas.drawRect(
         vertical
-            ? Rect.fromLTWH(0, start, size.width, length)
-            : Rect.fromLTWH(start, 0, length, size.height),
+            ? grid.down(size.width / 2, start, end, size.width)
+            : grid.across(size.height / 2, start, end, size.height),
         brush,
       );
     }

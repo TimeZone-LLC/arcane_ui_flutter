@@ -4,9 +4,12 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/arcane_ui_flutter.dart';
+import 'package:arcane_ui_flutter/src/field_face.dart';
 import 'package:arcane_ui_flutter/src/menu.dart' show NativeMenu;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'theme_fonts.dart';
 
 final theme = a.ArcaneTheme(
   'Sample',
@@ -261,13 +264,14 @@ void main() {
   testWidgets(
     'keyboard focus paints a contrasting ring without moving the button',
     (tester) async {
+      await tester.runAsync(loadThemeFonts);
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(240, 100);
       addTearDown(tester.view.reset);
       const key = ValueKey('focus paint');
       final target = find.byType(FilledButton).first;
       final services = a.PlatformServices();
-      Future<List<List<int>>> sample(Rect box) async {
+      Future<List<List<int>>> sample(Rect box, int depth, int aside) async {
         final boundary = tester.renderObject<RenderRepaintBoundary>(
           find.byKey(key),
         );
@@ -279,11 +283,12 @@ void main() {
         image.dispose();
         int color(int x, int y) =>
             0xff000000 | (pixels!.getUint32((y * width + x) * 4) >> 8);
-        final x = box.center.dx.floor(), y = box.center.dy.floor();
+        final x = box.center.dx.floor() + aside;
+        final y = box.center.dy.floor() + aside;
         return [
           for (final (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)])
             [
-              for (int i = 0; i < 12; i++)
+              for (int i = 0; i < depth; i++)
                 color(
                   dx == 0
                       ? x
@@ -323,6 +328,8 @@ void main() {
                   data: preset,
                   child: a.Center(
                     child: a.Row(
+                      mainAxisSize: a.MainAxisSize.min,
+                      spacing: 24,
                       children: [
                         a.Button(
                           label: 'A',
@@ -338,24 +345,53 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          // A key press puts the app into keyboard use, which shows the rings.
+          await tester.sendKeyEvent(LogicalKeyboardKey.shiftLeft);
           final first = Focus.of(tester.element(find.text('A')));
           first.requestFocus();
           await tester.pumpAndSettle();
           final box = tester.getRect(target);
-          final focused = await sample(box);
+          // On the right and at the bottom the ring of a slab runs into the
+          // shadow, which has the same color.
+          final slab =
+              preset.controls.buttonStyle == a.ButtonStyleId.neubrutalism;
+          // A ring can stand outside the edge.
+          final edges = box.inflate(6);
+          // The dotted rectangle of Win95 is one pixel wide and skips every
+          // other one, so look along two lines.
+          final bool dotted = preset.surfaceStyle == a.SurfaceStyle.classic;
+          final int depth = dotted ? 26 : 18;
+          final List<int> lines = dotted ? [0, 1] : [0];
+          final List<List<List<int>>> focused = [
+            for (final int line in lines) await sample(edges, depth, line),
+          ];
           await tester.sendKeyEvent(LogicalKeyboardKey.tab);
           await tester.pumpAndSettle();
           expect(first.hasFocus, isFalse, reason: name);
           expect(tester.getRect(target), box, reason: name);
-          final normal = await sample(box);
-          for (var edge = 0; edge < 4; edge++) {
+          final List<List<List<int>>> normal = [
+            for (final int line in lines) await sample(edges, depth, line),
+          ];
+          // No SDK font has box drawing glyphs, so the placeholder of a
+          // terminal frame reaches under the ring. Compare with the page.
+          final terminal = preset.controls.buttonStyle == a.ButtonStyleId.ascii;
+          for (final edge in slab ? const [0, 2] : const [0, 1, 2, 3]) {
             final changed = [
-              for (var i = 0; i < 12; i++)
-                if (a.contrastRatio(focused[edge][i], normal[edge][i]) >= 3) i,
+              for (final int line in lines)
+                for (var i = 0; i < depth; i++)
+                  if (focused[line][edge][i] != normal[line][edge][i] &&
+                      a.contrastRatio(
+                            focused[line][edge][i],
+                            terminal
+                                ? preset.colors.background
+                                : normal[line][edge][i],
+                          ) >=
+                          3)
+                    i,
             ];
             expect(
               changed.length,
-              greaterThanOrEqualTo(2),
+              greaterThanOrEqualTo(dotted ? 1 : 2),
               reason: '$name edge $edge',
             );
           }
@@ -396,8 +432,11 @@ void main() {
       final field = find.byType(TextField);
       final style = tester.widget<FilledButton>(button).style!;
       expect(tester.getSize(button).height, greaterThanOrEqualTo(56));
+      final face = tester.widget<AnimatedContainer>(
+        find.descendant(of: button, matching: find.byType(AnimatedContainer)),
+      );
       expect(
-        style.backgroundColor!.resolve({}),
+        (face.decoration! as BoxDecoration).color,
         Color(theme.colors.roles!.success),
       );
       expect(style.textStyle!.resolve({})!.fontSize, 18);
@@ -410,16 +449,12 @@ void main() {
       );
       final select = find.ancestor(
         of: find.byType(NativeMenu),
-        matching: find.byType(InputDecorator),
+        matching: find.byType(StyledField),
       );
       expect(tester.getSize(select).height, greaterThanOrEqualTo(64));
       expect(
-        tester
-            .widget<InputDecorator>(select)
-            .decoration
-            .contentPadding!
-            .horizontal,
-        38,
+        tester.getTopLeft(find.text('One')).dx - tester.getRect(select).left,
+        theme.borderWidth + 19,
       );
       await tester.enterText(field, 'Ava');
       expect(find.text('Ava'), findsOneWidget);
@@ -433,29 +468,21 @@ void main() {
       await tester.pumpWidget(app(control));
       final target = find.byType(FilledButton);
       final size = tester.getSize(target);
-      final scale = find.descendant(
-        of: target,
-        matching: find.byType(AnimatedScale),
+      AnimatedContainer face() => tester.widget<AnimatedContainer>(
+        find.descendant(of: target, matching: find.byType(AnimatedContainer)),
       );
       final hold = await tester.startGesture(tester.getCenter(target));
       await tester.pump(const Duration(milliseconds: 120));
       await tester.pump();
-      expect(tester.widget<AnimatedScale>(scale).scale, .98);
-      expect(
-        tester.widget<AnimatedScale>(scale).duration,
-        theme.motion!.fast.duration,
-      );
-      expect(tester.widget<AnimatedScale>(scale).curve, Curves.easeIn);
+      expect(face().duration, theme.motion!.fast.duration);
+      expect(face().curve, Curves.easeIn);
       expect(tester.getSize(target), size);
       await hold.up();
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<AnimatedScale>(scale).duration,
-        theme.motion!.base.duration,
-      );
+      expect(face().duration, theme.motion!.base.duration);
       await tester.pumpWidget(app(control, reduced: true));
       await tester.pumpAndSettle();
-      expect(scale, findsNothing);
+      expect(face().duration, Duration.zero);
     },
   );
   for (final mode in ['animated', 'disabled', 'reduced', 'system']) {

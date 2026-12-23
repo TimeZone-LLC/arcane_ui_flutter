@@ -120,7 +120,12 @@ void main() {
         expect(data.hasAction(SemanticsAction.tap), isFalse);
         expect(
           tester
-              .widget<f.FilledButton>(find.widgetWithText(f.FilledButton, text))
+              .widget<f.ButtonStyleButton>(
+                find.ancestor(
+                  of: find.text(text),
+                  matching: find.bySubtype<f.ButtonStyleButton>(),
+                ),
+              )
               .onPressed,
           isNull,
         );
@@ -253,7 +258,7 @@ void main() {
     expect(single.value, 3);
     single.onChanged!(5);
     await render(true);
-    expect(find.byTooltip('Expand sidebar'), findsOneWidget);
+    expect(find.bySemanticsLabel('Expand sidebar'), findsOneWidget);
     expect(find.byType(f.Slider), findsNothing);
     final range = tester.widget<f.RangeSlider>(find.byType(f.RangeSlider));
     expect(range.values, const f.RangeValues(4, 11));

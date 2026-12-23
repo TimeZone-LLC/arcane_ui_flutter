@@ -2,10 +2,10 @@
 
 Use the Flutter adapter in the native app. Keep the screens, routing rules and application state in a Dart package that both your Flutter and Jaspr hosts can import. This lets a phone and a desktop share the same draft editor while each uses its own file picker.
 
-For a new project, install Flutter and run the following commands. The beta was tested with Flutter 3.47.9 and Dart 3.13.7. The generator creates the shared app and both hosts. It also supplies native runner files for features such as image selection and deep links.
+For a new project, install Flutter and run the following commands. Version 0.5.0 was tested with Flutter 3.47.9 and Dart 3.13.7. The generator creates the shared app and both hosts. It also supplies native runner files for features such as image selection and deep links.
 
 ```sh
-dart pub global activate arcane_ui_cli 0.1.0-beta.1
+dart pub global activate arcane_ui_cli 0.5.0
 arcane create field_notes
 cd field_notes/native
 flutter devices
@@ -17,7 +17,7 @@ If several devices are available, use `flutter run -d DEVICE_ID` with an ID from
 For an existing Flutter app, add the two direct dependencies below to your Flutter project. Keep your existing Flutter SDK dependency and other application settings.
 
 ```sh
-flutter pub add arcane_ui:0.1.0-beta.1 arcane_ui_flutter:0.1.0-beta.1
+flutter pub add arcane_ui:0.5.0 arcane_ui_flutter:0.5.0
 ```
 
 ## Mount a shared screen

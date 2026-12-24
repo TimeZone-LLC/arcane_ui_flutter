@@ -126,6 +126,7 @@ flutter:
         - asset: lib/fonts/Syne-800.ttf
           weight: 800
 dev_dependencies:
+  arcane_ui_test: ^0.6.0
   flutter_test: {sdk: flutter}
   lints: ^6.1.0
   path_provider_platform_interface: ^2.1.3

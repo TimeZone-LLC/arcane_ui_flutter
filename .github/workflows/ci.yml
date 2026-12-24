@@ -33,6 +33,7 @@ jobs:
             arcane_ui: {git: {url: 'https://github.com/TimeZone-LLC/arcane_ui.git', ref: '$BRANCH'}}
             arcane_ui_theme: {git: {url: 'https://github.com/TimeZone-LLC/arcane_ui_theme.git', ref: '$BRANCH'}}
             arcane_ui_platform: {git: {url: 'https://github.com/TimeZone-LLC/arcane_ui_platform.git', ref: '$BRANCH'}}
+            arcane_ui_test: {git: {url: 'https://github.com/TimeZone-LLC/arcane_ui_test.git', ref: '$BRANCH'}}
           END
       - run: flutter pub get
       - run: dart analyze

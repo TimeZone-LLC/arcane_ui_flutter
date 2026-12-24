@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/styled_node.dart';
+import 'package:arcane_ui_flutter/src/styled_scroll.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -211,10 +212,7 @@ class BoxPointer {
     if (event is! PointerDownEvent) return;
     _pressed = event.pointer;
     final a.BoxDrag? drag = box.drag;
-    if (drag == null ||
-        box.disabled ||
-        event.kind == PointerDeviceKind.touch ||
-        event.buttons != kPrimaryButton) {
+    if (drag == null || box.disabled || event.buttons != kPrimaryButton) {
       return;
     }
     (_drags ??= _DragRecognizer())
@@ -274,6 +272,13 @@ class _DragRecognizer extends OneSequenceGestureRecognizer {
   Offset _from = Offset.zero;
   bool _drags = false, _runs = false;
 
+  /// Whether a finger is still too near to its start to tell a drag of the box
+  /// from one of the page.
+  bool _waits = false;
+  Set<Axis> _open = const <Axis>{};
+  int _pointer = 0;
+  static final Set<_DragRecognizer> _running = <_DragRecognizer>{};
+
   a.PointerSpot _spot(PointerEvent event) => a.PointerSpot(
     event.position.dx,
     event.position.dy,
@@ -286,11 +291,13 @@ class _DragRecognizer extends OneSequenceGestureRecognizer {
     if (_runs) return;
     super.addAllowedPointer(event);
     _from = event.position;
+    _pointer = event.pointer;
     _drags = false;
     _runs = true;
-    if (event.kind == PointerDeviceKind.mouse) {
-      resolve(GestureDisposition.accepted);
-    }
+    _waits = FingerPans.isFinger(event);
+    _open = FingerPans.of(event);
+    _running.add(this);
+    if (!_waits) resolve(GestureDisposition.accepted);
     drag.onPress?.call(_spot(event));
   }
 
@@ -299,23 +306,24 @@ class _DragRecognizer extends OneSequenceGestureRecognizer {
     if (!_runs) return;
     switch (event) {
       case PointerMoveEvent():
-        if (!_drags && _wayOf(event) > drag.slack) {
+        if (_waits ? _isOfPage(event) : !_drags && !_keeps(event)) {
+          _finish(null);
+          return;
+        }
+        if (!_drags && _wayOf(event) >= drag.slack) {
           _drags = true;
           BoxPointer.dragged = event.pointer;
-          resolve(GestureDisposition.accepted);
-        }
-        if (!_drags && !_isInside(event)) {
-          _finish(null);
-          stopTrackingPointer(event.pointer);
-          return;
+          for (final _DragRecognizer other in _running.toList()) {
+            if (other != this && other._pointer == _pointer) {
+              other._finish(null);
+            }
+          }
         }
         drag.onMove?.call(_spot(event));
       case PointerUpEvent():
         _finish(_spot(event));
-        stopTrackingPointer(event.pointer);
       case PointerCancelEvent():
         _finish(null);
-        stopTrackingPointer(event.pointer);
       case _:
     }
   }
@@ -329,20 +337,50 @@ class _DragRecognizer extends OneSequenceGestureRecognizer {
     };
   }
 
-  bool _isInside(PointerEvent event) =>
+  /// Decides once the finger has gone far enough for it. The page has the
+  /// first claim on the directions that it keeps.
+  bool _isOfPage(PointerEvent event) {
+    final Offset way = event.position - _from;
+    if (way.distance <= kTouchSlop) return false;
+    if (_open.contains(
+      way.dx.abs() > way.dy.abs() ? Axis.horizontal : Axis.vertical,
+    )) {
+      return true;
+    }
+    _waits = false;
+    resolve(GestureDisposition.accepted);
+    return false;
+  }
+
+  /// A finger belongs to the box that it went down on.
+  bool _keeps(PointerEvent event) =>
+      FingerPans.isFinger(event) ||
       box.attached &&
-      (Offset.zero & box.size).contains(box.globalToLocal(event.position));
+          (Offset.zero & box.size).contains(box.globalToLocal(event.position));
 
   void _finish(a.PointerSpot? spot) {
     if (!_runs) return;
     _runs = false;
+    _running.remove(this);
     drag.onRelease?.call(spot);
-    if (!_drags) resolve(GestureDisposition.rejected);
+    resolve(
+      _drags && spot != null
+          ? GestureDisposition.accepted
+          : GestureDisposition.rejected,
+    );
+    stopTrackingPointer(_pointer);
   }
 
   @override
   void rejectGesture(int pointer) {
-    // The box still follows a press that turns out to be a tap.
+    // A box still follows the press of a mouse that turns out to be a tap.
+    if (_waits) _finish(null);
+  }
+
+  @override
+  void dispose() {
+    _running.remove(this);
+    super.dispose();
   }
 
   @override

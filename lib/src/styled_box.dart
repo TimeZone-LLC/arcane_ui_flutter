@@ -236,7 +236,14 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
 
   void _onPointer(PointerEvent event) {
     final RenderStyledBox render = _render!;
-    for (final Axis axis in Axis.values) {
+    Set<Axis> open = Axis.values.toSet();
+    if (event is PointerDownEvent) {
+      for (final Axis axis in FingerPans.begin(event, render)) {
+        (_held ??= HeldScroll()).handle(event, axis);
+      }
+      open = FingerPans.of(event);
+    }
+    for (final Axis axis in open) {
       final bool isLevel = axis == Axis.horizontal;
       final Look look = render.look;
       final bool holds =
@@ -261,6 +268,7 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
       ..focusNode = _focus
       ..onPress = _acts ? _act : null
       ..swallowsTaps = box.disabled && box.tag == a.BoxTag.button
+      ..followsDrags = box.drag != null && !box.disabled
       ..onHovered = box.onHover != null || box.title != null ? _onHovered : null
       ..onTouched = _focus == null ? null : _onTouched
       ..onPointer = _onPointer

@@ -1516,6 +1516,9 @@ class RenderStyledBox extends RenderBox
 
   /// Takes a tap without an effect, as a disabled button does.
   bool swallowsTaps = false;
+
+  /// Whether a pointer can drag the box.
+  bool followsDrags = false;
   ValueChanged<bool>? onHovered;
   VoidCallback? onTouched;
   ValueChanged<bool>? onPressed;

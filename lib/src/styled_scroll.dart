@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui_flutter/src/styled_focus.dart';
 import 'package:arcane_ui_flutter/src/styled_layout.dart';
 import 'package:arcane_ui_flutter/src/styled_look.dart';
 import 'package:arcane_ui_flutter/src/styled_node.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide Flow;
 
 /// Moves the content of a box that scrolls inside of a page.
 class BoxScroll implements ScrollContext {
@@ -24,10 +25,20 @@ class BoxScroll implements ScrollContext {
   Drag? _drag;
   ScrollHoldController? _hold;
 
+  /// Whether a drag that has nothing left to move here stays with the box.
+  bool _holds = false;
+
+  /// A drag that starts at the end of the content belongs to a box around.
+  bool _canFollow(double way) =>
+      _holds ||
+      (way > 0
+          ? position.pixels > position.minScrollExtent + .5
+          : position.pixels < position.maxScrollExtent - .5);
+
   DragGestureRecognizer _makeRecognizer() {
     final DragGestureRecognizer recognizer = axis == Axis.vertical
-        ? VerticalDragGestureRecognizer(supportedDevices: _fingers)
-        : HorizontalDragGestureRecognizer(supportedDevices: _fingers);
+        ? _UprightDrag(_canFollow)
+        : _LevelDrag(_canFollow);
     return recognizer
       ..onDown = (DragDownDetails details) {
         _hold = position.hold(() => _hold = null);
@@ -55,6 +66,7 @@ class BoxScroll implements ScrollContext {
   };
 
   void handle(PointerEvent event, {required bool holds}) {
+    _holds = holds;
     switch (event) {
       case PointerDownEvent():
         if (_canDrag) _recognizer.addPointer(event);
@@ -102,6 +114,92 @@ class BoxScroll implements ScrollContext {
   void setSemanticsActions(Set<SemanticsAction> actions) {}
   @override
   void saveOffset(double offset) {}
+}
+
+class _UprightDrag extends VerticalDragGestureRecognizer {
+  _UprightDrag(this.canFollow) : super(supportedDevices: BoxScroll._fingers);
+  final bool Function(double way) canFollow;
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) =>
+      super.hasSufficientGlobalDistanceToAccept(
+        pointerDeviceKind,
+        deviceTouchSlop,
+      ) &&
+      canFollow(globalDistanceMoved);
+}
+
+class _LevelDrag extends HorizontalDragGestureRecognizer {
+  _LevelDrag(this.canFollow) : super(supportedDevices: BoxScroll._fingers);
+  final bool Function(double way) canFollow;
+
+  @override
+  bool hasSufficientGlobalDistanceToAccept(
+    PointerDeviceKind pointerDeviceKind,
+    double? deviceTouchSlop,
+  ) =>
+      super.hasSufficientGlobalDistanceToAccept(
+        pointerDeviceKind,
+        deviceTouchSlop,
+      ) &&
+      canFollow(globalDistanceMoved);
+}
+
+/// The directions in which a finger may move the page.
+abstract final class FingerPans {
+  static PointerDownEvent? _press;
+  static Set<Axis> _open = Axis.values.toSet();
+
+  /// Whether a box around the last finger follows it.
+  static bool _drags = false;
+
+  static bool isFinger(PointerEvent event) => switch (event.kind) {
+    PointerDeviceKind.touch ||
+    PointerDeviceKind.stylus ||
+    PointerDeviceKind.invertedStylus => true,
+    _ => false,
+  };
+
+  /// What the boxes from the innermost one to the next that scrolls agree on.
+  static Set<Axis> of(PointerDownEvent event) =>
+      isFinger(event) ? _open : Axis.values.toSet();
+
+  /// Reads the boxes around [box], the innermost one under a finger. Returns
+  /// the directions that nothing else keeps from the page.
+  static Set<Axis> begin(PointerDownEvent event, RenderStyledBox box) {
+    final PointerDownEvent press = BoxPointer.rawOf(event);
+    if (!isFinger(event) || identical(press, _press)) return const <Axis>{};
+    _press = press;
+    _open = Axis.values.toSet();
+    _drags = false;
+    bool isWithin = true;
+    for (RenderObject? at = box; at != null; at = at.parent) {
+      if (at is! RenderStyledBox) continue;
+      _drags = _drags || at.followsDrags;
+      if (!isWithin) continue;
+      final Look look = at.look;
+      if (look.flow != Flow.inline) {
+        switch (look.style.touchPanning ?? a.TouchPanning.auto) {
+          case a.TouchPanning.auto:
+            break;
+          case a.TouchPanning.vertical:
+            _open.remove(Axis.horizontal);
+          case a.TouchPanning.horizontal:
+            _open.remove(Axis.vertical);
+          case a.TouchPanning.none:
+            _open.clear();
+        }
+      }
+      isWithin = !_scrolls(look.overflowX) && !_scrolls(look.overflowY);
+    }
+    return _drags ? const <Axis>{} : Axis.values.toSet().difference(_open);
+  }
+
+  static bool _scrolls(a.BoxOverflow overflow) =>
+      overflow == a.BoxOverflow.auto || overflow == a.BoxOverflow.scroll;
 }
 
 /// Keeps a scroll from reaching the page over a box that holds it and has

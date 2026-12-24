@@ -104,6 +104,41 @@ void main() {
     });
   });
 
+  testWidgets('a mouse drags a box that it leaves with its first move', (
+    WidgetTester tester,
+  ) async {
+    final List<String> notes = <String>[];
+    await pumpBoxes(tester, <a.Widget>[
+      a.StyledBox(
+        styles: const <a.BoxStyle>[
+          a.BoxStyle(width: a.Length.px(100), height: a.Length.px(100)),
+        ],
+        drag: a.BoxDrag(
+          along: a.Axis.horizontal,
+          onMove: (a.PointerSpot spot) => notes.add('${spot.x} ${spot.drags}'),
+          onRelease: (a.PointerSpot? spot) => notes.add('end ${spot?.drags}'),
+        ),
+      ),
+    ]);
+    Future<void> press(List<Offset> steps) async {
+      final TestGesture mouse = await tester.startGesture(
+        const Offset(50, 50),
+        kind: PointerDeviceKind.mouse,
+      );
+      for (final Offset step in steps) {
+        await mouse.moveBy(step);
+      }
+      await mouse.up();
+      await mouse.removePointer();
+    }
+
+    await press(const <Offset>[Offset(900, 0), Offset(10, 0)]);
+    expect(notes, <String>['950.0 true', '960.0 true', 'end true']);
+    notes.clear();
+    await press(const <Offset>[Offset(0, 90), Offset(90, 0)]);
+    expect(notes, <String>['end null']);
+  });
+
   testWidgets('a drag along one axis lets the other one go', (
     WidgetTester tester,
   ) async {

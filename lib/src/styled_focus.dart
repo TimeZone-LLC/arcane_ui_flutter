@@ -306,7 +306,7 @@ class _DragRecognizer extends OneSequenceGestureRecognizer {
     if (!_runs) return;
     switch (event) {
       case PointerMoveEvent():
-        if (_waits ? _isOfPage(event) : !_drags && !_keeps(event)) {
+        if (_waits && _isOfPage(event)) {
           _finish(null);
           return;
         }
@@ -318,6 +318,10 @@ class _DragRecognizer extends OneSequenceGestureRecognizer {
               other._finish(null);
             }
           }
+        }
+        if (!_drags && !_keeps(event)) {
+          _finish(null);
+          return;
         }
         drag.onMove?.call(_spot(event));
       case PointerUpEvent():

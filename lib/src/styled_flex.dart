@@ -13,6 +13,9 @@ class _Item {
   final Look look;
   final Sides margin;
   double base = 0, least = 0, most = double.infinity, size = 0;
+
+  /// The part of [base] that padding and lines take up.
+  double frame = 0;
   double cross = 0;
   bool frozen = false;
   double mainAt = 0, crossAt = 0;
@@ -30,6 +33,9 @@ class _Item {
   double get hypothetical => clamp(base);
   double get grow => look.style.grow ?? 0;
   double get shrink => look.style.shrink ?? 1;
+
+  /// The weight of the box where space is missing.
+  double get scaledShrink => shrink * (base - frame);
 }
 
 class _Row {
@@ -70,12 +76,13 @@ Range widthsOfFlex(RenderStyledBox box, Look look) {
   final double gap = look.lengthOr(style.columnGap, null);
   final bool column = _isColumn(style);
   for (final Slab slab in slabs) {
-    final Range claim = claimOf(
-      slab.source is RenderStyledBox ? slab : _Plain(slab),
-    );
+    final Slab item = slab.source is RenderStyledBox ? slab : _Plain(slab);
     if (column) {
-      range = range.over(claim);
-    } else if (style.wrap ?? false) {
+      range = range.over(claimOf(item));
+      continue;
+    }
+    final Range claim = _claimInRow(item, wraps: style.wrap ?? false);
+    if (style.wrap ?? false) {
       range = Range(math.max(range.min, claim.min), range.max + claim.max);
     } else {
       range = range.beside(claim);
@@ -89,6 +96,36 @@ Range widthsOfFlex(RenderStyledBox box, Look look) {
     );
   }
   return range;
+}
+
+/// The room that an item of a row asks for. It does not count beyond its basis
+/// where it cannot grow, nor below it where it cannot shrink.
+Range _claimInRow(Slab slab, {required bool wraps}) {
+  final Range claim = claimOf(slab);
+  final Look look = slab.look;
+  final a.BoxStyle style = look.style;
+  final a.Length? length = style.basis;
+  final double? basis = look.length(
+    length == null || length == a.Length.auto ? style.width : length,
+    null,
+  );
+  if (basis == null) return claim;
+  final double margin = marginOf(look, 0).across;
+  final double base = math.max(
+    basis,
+    look.border.across + look.padding(0).across,
+  );
+  final bool followsContent =
+      !look.scrolls && (style.minWidth == null || isAuto(style.minWidth));
+  double fit(double wish) {
+    double width = wish - margin;
+    if ((style.grow ?? 0) == 0) width = math.min(width, base);
+    if (style.shrink == 0) width = math.max(width, base);
+    width = clampWidth(width, slab, null, double.infinity);
+    return math.max(width + margin, followsContent ? claim.min : 0);
+  }
+
+  return Range(wraps ? claim.min : fit(claim.min), fit(claim.max));
 }
 
 /// A child without a style of its own.
@@ -349,7 +386,9 @@ _Item _measure(
       if (wide != null) {
         return math.max(frame.across, clampWidth(wide, slab, width, room));
       }
-      return stretches && singleLine && !slab.isReplaced ? room : null;
+      return stretches && singleLine && !slab.isReplaced
+          ? math.max(frame.across, clampWidth(room, slab, width, room))
+          : null;
     }
     final double? tall = look.length(style.height, height);
     if (tall != null) return clampHeight(tall, look, height);
@@ -365,7 +404,10 @@ _Item _measure(
     if (contentMemo case final double known) return known;
     double result;
     if (!column) {
-      result = clampThrough(widthsAt(slab, width).max, look, height);
+      final double most = slab is RenderStyledBox && look.flow == Flow.table
+          ? slab.claim.max
+          : widthsAt(slab, width).max;
+      result = clampThrough(most, look, height);
     } else {
       final double? wide = definiteCross();
       final Fragment tried = slab.arrange(
@@ -410,7 +452,9 @@ _Item _measure(
         .arrange(Space(width, height: height, shrinks: true))
         .sizeAlong(column: column);
   }
-  item.base = math.max(floor, base ?? contentSize());
+  item
+    ..base = math.max(floor, base ?? contentSize())
+    ..frame = floor;
 
   final double? most = column
       ? look.length(style.maxHeight, height)
@@ -510,7 +554,7 @@ void _flexLengths(List<_Item> items, double room) {
     for (final _Item item in items) {
       if (item.frozen) continue;
       factors += growing ? item.grow : item.shrink;
-      scaled += item.shrink * item.base;
+      scaled += item.scaledShrink;
     }
     if (factors < 1 && (initial * factors).abs() < left.abs()) {
       left = initial * factors;
@@ -523,7 +567,7 @@ void _flexLengths(List<_Item> items, double room) {
         if (growing) {
           target += left * item.grow / factors;
         } else if (scaled > 0) {
-          target += left * item.shrink * item.base / scaled;
+          target += left * item.scaledShrink / scaled;
         }
       }
       item.size = target;

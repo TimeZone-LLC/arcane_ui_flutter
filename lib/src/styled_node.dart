@@ -634,6 +634,7 @@ class RenderStyledBox extends RenderBox
         before.flow != after.flow) {
       _visitInheriting(this, everything: everything);
     }
+    if (before.flow != after.flow) _measureTables(this);
   }
 
   static void _visitInheriting(RenderObject from, {required bool everything}) {
@@ -667,7 +668,7 @@ class RenderStyledBox extends RenderBox
   static int layoutEpoch = 0;
 
   final Map<Space, Fragment> _fragments = <Space, Fragment>{};
-  Range? _widths;
+  Range? _widths, _claim;
   List<Unit>? _units, _parts;
   bool _isTold = false;
 
@@ -676,7 +677,7 @@ class RenderStyledBox extends RenderBox
 
   void _forget() {
     _fragments.clear();
-    _widths = null;
+    _widths = _claim = null;
     _units = null;
     _parts = null;
   }
@@ -758,6 +759,37 @@ class RenderStyledBox extends RenderBox
 
   @override
   Range get widths => _widths ??= widthsOf(this);
+
+  /// The widths that count for the boxes around. In a flex box, a grid or a cell
+  /// the shares of the columns of a table do not make it ask for more room.
+  Range get claim => look.flow == Flow.table && _isInTracks
+      ? _claim ??= widthsOf(this, sharesCount: false)
+      : widths;
+
+  bool get _isInTracks {
+    for (
+      RenderObject? node = parent;
+      node is RenderStyledBox;
+      node = node.parent
+    ) {
+      switch (node.look.flow) {
+        case Flow.flex || Flow.inlineFlex || Flow.grid || Flow.tableCell:
+          return true;
+        case _:
+      }
+    }
+    return false;
+  }
+
+  /// Tables measure themselves by the kinds of the boxes around them.
+  static void _measureTables(RenderObject from) {
+    from.visitChildren((RenderObject child) {
+      if (child is RenderStyledBox && child._look?.flow == Flow.table) {
+        child._forgetUpwards();
+      }
+      _measureTables(child);
+    });
+  }
 
   @override
   Fragment arrange(Space space) =>

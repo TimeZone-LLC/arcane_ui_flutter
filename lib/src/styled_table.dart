@@ -50,6 +50,15 @@ class _Row {
   final RenderStyledBox? group;
   final List<_Cell> cells = <_Cell>[];
   double height = 0, y = 0, baseline = 0;
+  bool standsOnText = false;
+
+  /// Where things beside the row stand: on its text, else on the lowest end of
+  /// the content of its cells.
+  double get line {
+    if (standsOnText || cells.isEmpty) return baseline;
+    return height -
+        cells.map((_Cell cell) => cell.fragment!.frame.bottom).reduce(math.min);
+  }
 }
 
 class _Table {
@@ -98,6 +107,13 @@ _Table _read(RenderStyledBox box) {
     ..addAll(body)
     ..addAll(foot);
   final Map<(int, int), bool> taken = <(int, int), bool>{};
+  // A cell ends with its part of the table.
+  final List<int> ends = List<int>.filled(table.rows.length, table.rows.length);
+  for (int r = table.rows.length - 2; r >= 0; r--) {
+    ends[r] = table.rows[r].group == table.rows[r + 1].group
+        ? ends[r + 1]
+        : r + 1;
+  }
   for (final (int r, _Row row) in table.rows.indexed) {
     int c = 0;
     for (final RenderBox child in row.box.childBoxes) {
@@ -109,7 +125,7 @@ _Table _read(RenderStyledBox box) {
         child,
         r,
         c,
-        math.min(child.rowSpan, table.rows.length - r),
+        math.min(child.rowSpan, ends[r] - r),
         child.columnSpan,
       );
       row.cells.add(cell);
@@ -227,82 +243,133 @@ void _share(_Table table, RenderStyledBox box) {
   );
 }
 
-/// The claims of a column, and the width that a cell has asked for.
+/// The claims of a column, and the share of the table that a cell asked for.
 class _Column {
   double min = 0, max = 0;
   double? pixels, share;
+
+  bool get isFree => pixels == null && share == null;
+}
+
+double? _shareOf(Look look) {
+  final a.Length? width = look.style.width;
+  if (width == null || width is a.LengthKeyword) return null;
+  if (look.length(width, null) != null) return null;
+  return (look.length(width, 1000) ?? 0) / 1000;
 }
 
 List<_Column> _columnsOf(_Table table) {
   final List<_Column> columns = <_Column>[
     for (int i = 0; i < table.columns; i++) _Column(),
   ];
-  double? shareOf(a.Length? width, Look look) {
-    if (width == null || width is a.LengthKeyword) return null;
-    if (look.length(width, null) != null) return null;
-    return (look.length(width, 1000) ?? 0) / 1000;
-  }
-
   for (final _Cell cell in table.cells) {
     if (cell.columns != 1) continue;
     final _Column column = columns[cell.column];
     final Look look = cell.box.look;
     final Range own = cell.box.widths;
-    final double? pixels = look.length(look.style.width, null);
+    final double least = math.max(
+      own.min,
+      look.length(look.style.minWidth, null) ?? 0,
+    );
     column
-      ..min = math.max(column.min, own.min)
-      ..max = math.max(column.max, own.max);
+      ..min = math.max(column.min, least)
+      ..max = math.max(column.max, math.max(least, own.max));
+    final double? pixels = look.length(look.style.width, null);
     if (pixels != null) {
-      column.pixels = math.max(column.pixels ?? 0, math.max(pixels, own.min));
+      column.pixels = math.max(column.pixels ?? 0, math.max(pixels, least));
     }
-    final double? share = shareOf(look.style.width, look);
-    if (share != null) column.share = math.max(column.share ?? 0, share);
-    final double? least = look.length(look.style.minWidth, null);
-    if (least != null) {
-      column
-        ..min = math.max(column.min, least)
-        ..max = math.max(column.max, least);
+    if (_shareOf(look) case final double share) {
+      column.share = math.max(column.share ?? 0, share);
     }
   }
   for (final _Column column in columns) {
-    if (column.pixels case final double pixels) {
-      column.max = math.max(column.min, pixels);
-    }
-    column.max = math.max(column.max, column.min);
+    column.max = math.max(column.pixels ?? column.max, column.min);
   }
   final List<_Cell> wide = <_Cell>[
     for (final _Cell cell in table.cells)
       if (cell.columns > 1) cell,
   ]..sort((_Cell a, _Cell b) => a.columns.compareTo(b.columns));
   for (final _Cell cell in wide) {
-    final Range own = claimOf(cell.box);
-    final List<_Column> under = columns.sublist(
-      cell.column,
-      cell.column + cell.columns,
+    _claimAcross(
+      cell,
+      columns.sublist(cell.column, cell.column + cell.columns),
     );
-    double min = 0, max = 0;
-    for (final _Column column in under) {
-      min += column.min;
-      max += column.max;
-    }
-    final double lackMin = own.min - min, lackMax = own.max - max;
-    for (final _Column column in under) {
-      final double weight = max > 0 ? column.max / max : 1 / under.length;
-      if (lackMin > 0) column.min += lackMin * weight;
-      if (lackMax > 0) column.max += lackMax * weight;
-      column.max = math.max(column.max, column.min);
+  }
+  double shares = 0;
+  for (final _Column column in columns) {
+    if (column.share case final double share) {
+      column.share = math.min(share, 1 - shares);
+      shares += column.share!;
     }
   }
   return columns;
 }
 
-Range widthsOfTable(RenderStyledBox box, Look look) {
+/// Hands what [cell] needs on to the columns under it.
+void _claimAcross(_Cell cell, List<_Column> under) {
+  final Look look = cell.box.look;
+  final Range own = claimOf(cell.box);
+  final List<double> least = _spread(under, own.min);
+  final List<double> most = _spread(
+    under,
+    own.max,
+    growsFixed: look.length(look.style.width, null) != null,
+  );
+  for (final (int i, _Column column) in under.indexed) {
+    column
+      ..min = math.max(column.min, least[i])
+      ..max = math.max(column.max, math.max(least[i], most[i]));
+  }
+  final double? share = _shareOf(look);
+  if (share == null) return;
+  double left = share, open = 0;
+  int count = 0;
+  for (final _Column column in under) {
+    if (column.share case final double taken) {
+      left -= taken;
+    } else {
+      open += column.max;
+      count++;
+    }
+  }
+  if (left <= 0) return;
+  for (final _Column column in under) {
+    column.share ??= open > 0 ? left * column.max / open : left / count;
+  }
+}
+
+/// The width that stands for no limit in Chromium.
+const double _widest = 1000000;
+
+/// A share of the table asks for a table that is wide enough for it where
+/// [sharesCount].
+Range widthsOfTable(
+  RenderStyledBox box,
+  Look look, {
+  required bool sharesCount,
+}) {
   final _Table table = _read(box);
-  double min = 0, max = 0;
-  for (final _Column column in _columnsOf(table)) {
+  double min = 0, max = 0, others = 0, shares = 0, whole = 0;
+  final bool isFixed =
+      (look.style.fixedColumns ?? false) && look.style.width != null;
+  // Fixed columns that follow a share of the space take all that there is.
+  if (isFixed && look.length(look.style.width, null) == null) max = _widest;
+  for (final _Column column
+      in isFixed ? _fixedColumnsOf(table) : _columnsOf(table)) {
     min += column.min;
     max += column.max;
+    if (!sharesCount) continue;
+    if (column.share case final double share when share > 0) {
+      shares += share;
+      whole = math.max(whole, column.max / share);
+    } else {
+      others += column.max;
+    }
   }
+  if (shares > 0 && others > 0) {
+    whole = math.max(whole, shares < 1 ? others / (1 - shares) : _widest);
+  }
+  max = math.max(max, whole);
   for (final RenderStyledBox caption in table.captions) {
     final double least = claimOf(caption).min;
     min = math.max(min, least);
@@ -311,85 +378,98 @@ Range widthsOfTable(RenderStyledBox box, Look look) {
   return Range(min, max);
 }
 
-List<double> _spread(List<_Column> columns, double width) {
-  double sum(double Function(_Column) of) =>
-      columns.fold(0, (double sum, _Column column) => sum + of(column));
-
+/// Shares [width] among [columns] after the steps of the CSS table module:
+/// shares of the table come first, then widths in pixels, then the content.
+List<double> _spread(
+  List<_Column> columns,
+  double width, {
+  bool growsFixed = true,
+}) {
   final List<double> sizes = <double>[
-    for (final _Column column in columns)
-      column.share == null
-          ? column.min
-          : math.max(column.min, width * column.share!),
+    for (final _Column column in columns) column.min,
   ];
   double left = width - sizes.fold<double>(0, (double a, double b) => a + b);
-  if (left <= 0) {
-    final double min = sum((_Column column) => column.min);
-    if (min >= width) {
-      return <double>[for (final _Column column in columns) column.min];
+  if (left <= 0) return sizes;
+
+  /// Brings the columns of one kind towards their goal as far as space allows.
+  bool fill(bool Function(_Column) takes, double Function(_Column) goal) {
+    final List<double> steps = <double>[
+      for (final (int i, _Column column) in columns.indexed)
+        takes(column) ? math.max(0, goal(column) - sizes[i]) : 0,
+    ];
+    final double wanted = steps.fold(0, (double a, double b) => a + b);
+    if (wanted <= 0) return false;
+    final double part = math.min(1, left / wanted);
+    for (final (int i, double step) in steps.indexed) {
+      sizes[i] += step * part;
     }
+    left -= wanted * part;
+    return part < 1 || left <= 0;
+  }
+
+  if (fill(
+        (_Column column) => column.share != null,
+        (_Column column) => column.share! * width,
+      ) ||
+      fill(
+        (_Column column) => column.share == null && column.pixels != null,
+        (_Column column) => column.max,
+      ) ||
+      fill((_Column column) => column.isFree, (_Column column) => column.max)) {
     return sizes;
   }
-  // Up to the widest content first, and then beyond it.
-  double wanting = 0;
-  for (final (int i, _Column column) in columns.indexed) {
-    if (column.share == null) wanting += math.max(0, column.max - sizes[i]);
-  }
-  if (wanting > 0) {
-    final double part = math.min(1, left / wanting);
-    for (final (int i, _Column column) in columns.indexed) {
-      if (column.share != null) continue;
-      final double step = math.max(0, column.max - sizes[i]) * part;
-      sizes[i] += step;
-      left -= step;
-    }
-  }
-  if (left > .001) {
-    final List<int> free = <int>[
+
+  bool grow(bool Function(_Column) takes, double Function(_Column) weigh) {
+    final List<int> open = <int>[
       for (final (int i, _Column column) in columns.indexed)
-        if (column.pixels == null && column.share == null) i,
+        if (takes(column)) i,
     ];
-    final List<int> open = free.isNotEmpty
-        ? free
-        : <int>[for (int i = 0; i < columns.length; i++) i];
-    final double weight = open.fold(
-      0,
-      (double sum, int i) => sum + columns[i].max,
-    );
+    if (open.isEmpty) return false;
+    double weight = 0;
+    for (final int i in open) {
+      weight += weigh(columns[i]);
+    }
     for (final int i in open) {
       sizes[i] +=
-          left * (weight > 0 ? columns[i].max / weight : 1 / open.length);
+          left * (weight > 0 ? weigh(columns[i]) / weight : 1 / open.length);
     }
+    return true;
   }
+
+  grow((_Column column) => column.isFree, (_Column column) => column.max) ||
+      (growsFixed &&
+          grow(
+            (_Column column) => column.share == null,
+            (_Column column) => column.max,
+          )) ||
+      grow(
+        (_Column column) => column.share != null,
+        (_Column column) => column.share!,
+      );
   return sizes;
 }
 
-/// Equal columns that follow only the first row.
-List<double> _fixed(_Table table, double width) {
-  final List<double?> sizes = List<double?>.filled(table.columns, null);
+/// Columns that follow only the first row, whatever is in them.
+List<_Column> _fixedColumnsOf(_Table table) {
+  final List<_Column> columns = <_Column>[
+    for (int i = 0; i < table.columns; i++) _Column(),
+  ];
   for (final _Cell cell in table.rows.firstOrNull?.cells ?? const <_Cell>[]) {
     final Look look = cell.box.look;
-    final double? own = look.length(look.style.width, width);
-    if (own == null) continue;
+    final Sides border = cell.box.sharedBorder ?? look.border;
+    final double? asked = look.length(look.style.width, null);
+    final double? pixels = asked == null
+        ? null
+        : math.max(asked, border.across + look.padding(0).across);
+    final double? share = _shareOf(look);
     for (int c = cell.column; c < cell.column + cell.columns; c++) {
-      sizes[c] = own / cell.columns;
+      columns[c].share = share == null ? null : share / cell.columns;
+      if (pixels == null) continue;
+      columns[c].pixels = columns[c].min = columns[c].max =
+          pixels / cell.columns;
     }
   }
-  double used = 0;
-  int open = 0;
-  for (final double? size in sizes) {
-    used += size ?? 0;
-    if (size == null) open++;
-  }
-  if (open == 0) {
-    return <double>[
-      for (final double? size in sizes)
-        used > 0 && used < width ? size! * width / used : size!,
-    ];
-  }
-  return <double>[
-    for (final double? size in sizes)
-      size ?? math.max(0, (width - used) / open),
-  ];
+  return columns;
 }
 
 /// A copy of [cell] whose content moved down, since the fragment itself can
@@ -417,6 +497,40 @@ Fragment _lowered(Fragment cell, double by) {
   return copy;
 }
 
+/// The line on which [cell] stands with the others in its row. Without any text
+/// that is the end of its content.
+double? _baseOf(_Cell cell) {
+  final Fragment tried = cell.fragment!;
+  final a.LineSeat seat = cell.box.look.style.lineSeat ?? a.LineSeat.baseline;
+  if (seat != a.LineSeat.baseline) return null;
+  if (tried.firstBaseline != null) return tried.firstBaseline;
+  return tried.children.isEmpty && tried.lines == null
+      ? null
+      : tried.height - tried.frame.bottom;
+}
+
+/// Shares [extra] height among [rows], first among those that have content and
+/// no height of their own.
+void _growRows(List<_Row> rows, double extra) {
+  if (extra <= 0 || rows.isEmpty) return;
+  bool isOpen(_Row row) =>
+      row.height > 0 &&
+      row.box.look.length(row.box.look.style.height, null) == null &&
+      row.cells.every(
+        (_Cell cell) =>
+            cell.box.look.length(cell.box.look.style.height, null) == null,
+      );
+  List<_Row> open = rows.where(isOpen).toList();
+  if (open.isEmpty) {
+    open = rows.where((_Row row) => row.height > 0).toList();
+  }
+  if (open.isEmpty) open = <_Row>[rows.last];
+  final double sum = open.fold(0, (double a, _Row row) => a + row.height);
+  for (final _Row row in open) {
+    row.height += extra * (sum > 0 ? row.height / sum : 1);
+  }
+}
+
 Fragment arrangeTable(RenderStyledBox box, Space space) {
   final Look look = box.look;
   final a.BoxStyle style = look.style;
@@ -425,16 +539,24 @@ Fragment arrangeTable(RenderStyledBox box, Space space) {
   final Sides border = box.sharedBorder ?? look.border;
   final Sides padding = shares ? Sides.none : look.padding(space.width);
   final Sides frame = border + padding;
+  final bool isFixed =
+      (style.fixedColumns ?? false) &&
+      (style.width != null || space.fixedWidth != null);
+  final List<_Column> claims = isFixed
+      ? _fixedColumnsOf(table)
+      : _columnsOf(table);
   final double width = math.max(
     borderWidth(box, space, frame.across),
-    style.fixedColumns ?? false ? 0 : box.widths.min,
+    isFixed
+        ? frame.across +
+              claims.fold<double>(
+                0,
+                (double sum, _Column column) => sum + column.min,
+              )
+        : box.widths.min,
   );
   final double inner = width - frame.across;
-  final List<double> columns =
-      (style.fixedColumns ?? false) &&
-          (style.width != null || space.fixedWidth != null)
-      ? _fixed(table, inner)
-      : _spread(_columnsOf(table), inner);
+  final List<double> columns = _spread(claims, inner);
   final List<double> edges = <double>[0];
   for (final double column in columns) {
     edges.add(snap(edges.last + column + 1e-4));
@@ -469,18 +591,18 @@ Fragment arrangeTable(RenderStyledBox box, Space space) {
         tried.height,
         cell.box.look.lengthOr(cell.box.look.style.height, null),
       );
-      if ((cell.box.look.style.lineSeat ?? a.LineSeat.baseline) ==
-              a.LineSeat.baseline &&
-          tried.firstBaseline != null) {
-        up = math.max(up, tried.firstBaseline!);
-        if (cell.rows == 1) {
-          down = math.max(down, tall - tried.firstBaseline!);
-        }
+      if (_baseOf(cell) case final double base) {
+        up = math.max(up, base);
+        if (cell.rows == 1) down = math.max(down, tall - base);
       } else if (cell.rows == 1) {
         height = math.max(height, tall);
       }
     }
     row
+      ..standsOnText = row.cells.any(
+        (_Cell cell) =>
+            cell.fragment!.firstBaseline != null && _baseOf(cell) != null,
+      )
       ..baseline = up
       ..height = math.max(height, up + down);
   }
@@ -490,8 +612,10 @@ Fragment arrangeTable(RenderStyledBox box, Space space) {
     for (int r = cell.row; r < cell.row + cell.rows; r++) {
       have += table.rows[r].height;
     }
-    final double lack = cell.fragment!.height - have;
-    if (lack > 0) table.rows[cell.row + cell.rows - 1].height += lack;
+    _growRows(
+      table.rows.sublist(cell.row, cell.row + cell.rows),
+      cell.fragment!.height - have,
+    );
   }
   double natural = 0;
   for (final _Row row in table.rows) {
@@ -503,11 +627,7 @@ Fragment arrangeTable(RenderStyledBox box, Space space) {
     look.lengthOr(style.minHeight, space.height),
   );
   final double extra = least - top - frame.along - natural;
-  if (extra > 0 && natural > 0) {
-    for (final _Row row in table.rows) {
-      row.height += extra * row.height / natural;
-    }
-  }
+  _growRows(table.rows, extra);
 
   double y = top + frame.top;
   final Map<RenderStyledBox, Fragment> groups = <RenderStyledBox, Fragment>{};
@@ -525,25 +645,30 @@ Fragment arrangeTable(RenderStyledBox box, Space space) {
       for (int r = cell.row; r < cell.row + cell.rows; r++) {
         tall += table.rows[r].height;
       }
-      final Fragment tried = cell.fragment!;
+      final Look own = cell.box.look;
       final Fragment settled = cell.box.arrange(
-        Space(inner, fixedWidth: wide(cell), fixedHeight: tall),
+        Space(
+          inner,
+          fixedWidth: wide(cell),
+          fixedHeight: tall,
+          definite: asked != null || own.length(own.style.height, null) != null,
+        ),
       );
-      final double free = math.max(0, tall - tried.height);
+      final double free = math.max(0, tall - settled.natural);
       final double by = switch (cell.box.look.style.lineSeat ??
           a.LineSeat.baseline) {
         a.LineSeat.top => 0,
         a.LineSeat.middle => free / 2,
         a.LineSeat.bottom => free,
-        a.LineSeat.baseline =>
-          tried.firstBaseline == null
-              ? 0
-              : math.max(0, row.baseline - tried.firstBaseline!),
+        a.LineSeat.baseline => switch (_baseOf(cell)) {
+          null => 0,
+          final double base => math.max(0, row.baseline - base),
+        },
       };
       line.add(_lowered(settled, by), edges[cell.column], 0);
     }
     line
-      ..firstBaseline = row.baseline > 0 ? row.baseline : row.height
+      ..firstBaseline = row.line
       ..lastBaseline = line.firstBaseline;
     finishFragment(line, Space(inner), own: row.box);
     if (row.group case final RenderStyledBox group) {
@@ -569,7 +694,7 @@ Fragment arrangeTable(RenderStyledBox box, Space space) {
   into.height = math.max(y + frame.bottom, least);
   if (table.rows.isNotEmpty) {
     into
-      ..firstBaseline = table.rows.first.y + table.rows.first.baseline
+      ..firstBaseline = table.rows.first.y + table.rows.first.line
       ..lastBaseline = into.firstBaseline;
   }
   if (shares) {

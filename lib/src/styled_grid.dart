@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Size;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/styled_flex.dart' show itemLook, spreadOf;
@@ -45,9 +46,14 @@ class _Track {
   /// An empty column that was only there because it would have fitted.
   bool isGone = false;
   double size = 0, limit = 0, at = 0;
-  double planned = 0;
+
+  /// What the items of one step add, and what a single one of them does.
+  double planned = 0, step = 0;
+  bool isMet = false, hadNoLimit = false;
 
   bool get isFlexible => high == _Kind.share;
+  bool get followsMin => low != _Kind.fixed;
+  bool get followsMax => high != _Kind.fixed && !isFlexible;
 }
 
 class _Cell {
@@ -62,8 +68,9 @@ class _Cell {
   int span(bool across) => across ? columns : rows;
 }
 
-/// How much room an item asks for along one axis.
-typedef _Claim = ({double least, double min, double max});
+/// How much room an item asks for along one axis. It may only be [cut] down to
+/// the most of its tracks where the least room follows from its content.
+typedef _Claim = ({double least, double min, double max, bool cut});
 
 class _Grid {
   _Grid(this.look, this.cells, this.columns, this.rows);
@@ -399,140 +406,163 @@ void _size(
   final Map<_Cell, _Claim> claims = <_Cell, _Claim>{};
   _Claim claimed(_Cell cell) => claims[cell] ??= claim(cell);
 
-  // Items in a single track.
-  for (final _Cell cell in cells) {
-    if (cell.span(across) != 1) continue;
-    final _Track track = tracks[cell.start(across)];
-    if (track.isGone) continue;
-    if (track.low == _Kind.fixed &&
-        (track.high == _Kind.fixed || track.high == _Kind.share)) {
-      continue;
-    }
-    final _Claim own = claimed(cell);
-    track.size = switch (track.low) {
-      _Kind.minContent => math.max(track.size, own.min),
-      _Kind.maxContent => math.max(track.size, own.max),
-      _Kind.auto || _Kind.share => math.max(
-        track.size,
-        track.high == _Kind.fixed ? math.min(own.least, track.most) : own.least,
-      ),
-      _Kind.fixed => track.size,
-    };
-    if (track.high == _Kind.minContent) {
-      track.planned = math.max(track.planned, own.min);
-    } else if (track.high == _Kind.maxContent || track.high == _Kind.auto) {
-      track.planned = math.max(track.planned, own.max);
-    }
-  }
-  for (final _Track track in tracks) {
-    if (track.high == _Kind.minContent ||
-        track.high == _Kind.maxContent ||
-        track.high == _Kind.auto) {
-      if (track.planned > 0) track.limit = track.planned;
-    }
-    if (track.limit < track.size) track.limit = track.size;
-    track.planned = 0;
-  }
-
-  // Items across several tracks, the short ones first.
-  final List<_Cell> wide = <_Cell>[
-    for (final _Cell cell in cells)
-      if (cell.span(across) > 1) cell,
-  ];
-  wide.sort((_Cell a, _Cell b) => a.span(across).compareTo(b.span(across)));
-  void share(
-    _Cell cell,
-    double needed,
+  /// Lets [of] the items in [group] grow the tracks under them, or how far
+  /// those may grow.
+  void grow(
+    List<_Cell> group,
+    double Function(_Claim claim, _Cell cell) of,
     bool Function(_Track track) takes, {
+    required bool Function(_Track track) beyond,
+    bool limits = false,
     bool byShare = false,
   }) {
-    final List<_Track> own = spanned(cell).toList();
-    double extra = needed - inner(cell);
-    for (final _Track track in own) {
-      extra -= track.size;
+    for (final _Track track in tracks) {
+      track
+        ..planned = 0
+        ..isMet = false;
     }
-    if (extra <= 0) return;
-    final List<_Track> open = own.where(takes).toList();
-    if (open.isEmpty) return;
-    if (byShare) {
-      final double sum = open.fold(
-        0,
-        (double sum, _Track track) => sum + track.share,
-      );
+    for (final _Cell cell in group) {
+      final List<_Track> open = spanned(cell)
+          .where((_Track track) => !track.isGone && takes(track))
+          .toList();
+      if (open.isEmpty) continue;
+      double extra = of(claimed(cell), cell) - inner(cell);
+      for (final _Track track in spanned(cell)) {
+        extra -= limits && track.limit.isFinite ? track.limit : track.size;
+      }
       for (final _Track track in open) {
-        track.size += extra * (sum > 0 ? track.share / sum : 1 / open.length);
+        track
+          ..step = 0
+          ..isMet = true;
       }
-      return;
-    }
-    List<_Track> growing = open
-        .where((_Track track) => track.size < track.limit)
-        .toList();
-    while (extra > .001 && growing.isNotEmpty) {
-      final double each = extra / growing.length;
-      for (final _Track track in growing) {
-        final double step = math.min(each, track.limit - track.size);
-        track.size += step;
-        extra -= step;
+      if (extra <= 0) continue;
+      if (byShare) {
+        final double sum = open.fold(
+          0,
+          (double sum, _Track track) => sum + track.share,
+        );
+        for (final _Track track in open) {
+          track.step = extra * (sum > 0 ? track.share / sum : 1 / open.length);
+        }
+      } else {
+        double roomOf(_Track track) => limits
+            ? (track.limit.isInfinite || track.hadNoLimit ? double.infinity : 0)
+            : track.limit - track.size - track.step;
+        List<_Track> growing = open
+            .where((_Track track) => roomOf(track) > 0)
+            .toList();
+        while (extra > .001 && growing.isNotEmpty) {
+          final double each = extra / growing.length;
+          for (final _Track track in growing) {
+            final double step = math.min(each, roomOf(track));
+            track.step += step;
+            extra -= step;
+          }
+          growing = growing
+              .where((_Track track) => roomOf(track) > .001)
+              .toList();
+        }
+        if (extra > .001) {
+          final List<_Track> wide = open.where(beyond).toList();
+          final List<_Track> last = wide.isEmpty ? open : wide;
+          for (final _Track track in last) {
+            track.step += extra / last.length;
+          }
+        }
       }
-      growing = growing
-          .where((_Track track) => track.size < track.limit - .001)
-          .toList();
+      for (final _Track track in open) {
+        track.planned = math.max(track.planned, track.step);
+      }
     }
-    if (extra > .001) {
-      final List<_Track> beyond = open
-          .where((_Track track) => track.high != _Kind.fixed)
-          .toList();
-      final List<_Track> last = beyond.isEmpty ? open : beyond;
-      for (final _Track track in last) {
-        track.size += extra / last.length;
+    for (final _Track track in tracks) {
+      if (!track.isMet) continue;
+      if (!limits) {
+        track.size += track.planned;
+      } else {
+        track.hadNoLimit = track.limit.isInfinite;
+        track.limit =
+            (track.limit.isInfinite ? track.size : track.limit) + track.planned;
       }
     }
   }
 
-  bool grows(_Track track) => !track.isGone && track.low != _Kind.fixed;
-  for (final _Cell cell in wide) {
-    if (spanned(cell).any((_Track track) => track.isFlexible)) continue;
-    if (!spanned(cell).any(grows) &&
-        !spanned(cell).any((_Track track) => track.limit.isInfinite)) {
-      continue;
-    }
-    final _Claim own = claimed(cell);
-    share(cell, own.least, grows);
-    share(
-      cell,
-      own.min,
-      (_Track track) =>
-          track.low == _Kind.minContent || track.low == _Kind.maxContent,
-    );
-    share(cell, own.max, (_Track track) => track.low == _Kind.maxContent);
-    // The limits grow the same way, up to what the content would like.
-    final List<_Track> open = spanned(cell)
-        .where((_Track track) => track.high != _Kind.fixed && !track.isGone)
-        .toList();
-    double reach = inner(cell);
+  double least(_Claim claim, _Cell cell) {
+    if (!claim.cut) return claim.least;
+    double most = inner(cell);
     for (final _Track track in spanned(cell)) {
-      reach += track.limit.isInfinite ? track.size : track.limit;
+      if (track.high != _Kind.fixed) return claim.least;
+      most += track.most;
     }
-    final bool onlyMin = open.every(
-      (_Track track) => track.high == _Kind.minContent,
+    return math.min(claim.least, most);
+  }
+
+  double min(_Claim claim, _Cell cell) => claim.min;
+  double max(_Claim claim, _Cell cell) => claim.max;
+
+  void fit(List<_Cell> group, {bool flexible = false}) {
+    if (group.isEmpty) return;
+    bool isOpen(_Track track) => !flexible || track.isFlexible;
+    grow(
+      group,
+      least,
+      (_Track track) => isOpen(track) && track.followsMin,
+      beyond: (_Track track) => track.followsMax,
+      byShare: flexible,
     );
-    final double lacking = (onlyMin ? own.min : own.max) - reach;
-    for (final _Track track in open) {
-      final double base = track.limit.isInfinite ? track.size : track.limit;
-      track.limit = lacking > 0 ? base + lacking / open.length : base;
+    grow(
+      group,
+      min,
+      (_Track track) =>
+          isOpen(track) &&
+          (track.low == _Kind.minContent || track.low == _Kind.maxContent),
+      beyond: (_Track track) => track.followsMax,
+      byShare: flexible,
+    );
+    grow(
+      group,
+      max,
+      (_Track track) => isOpen(track) && track.low == _Kind.maxContent,
+      beyond: (_Track track) =>
+          track.followsMax && track.high != _Kind.minContent,
+      byShare: flexible,
+    );
+    for (final _Track track in tracks) {
+      if (track.limit < track.size) track.limit = track.size;
+      track.hadNoLimit = false;
+    }
+    if (flexible) return;
+    grow(
+      group,
+      min,
+      (_Track track) => track.followsMax,
+      beyond: (_Track track) => true,
+      limits: true,
+    );
+    grow(
+      group,
+      max,
+      (_Track track) => track.followsMax && track.high != _Kind.minContent,
+      beyond: (_Track track) => true,
+      limits: true,
+    );
+  }
+
+  // Items in one track, then across two of them and so on. The ones that touch
+  // a share of the free space come last, all together.
+  final Map<int, List<_Cell>> groups = <int, List<_Cell>>{};
+  final List<_Cell> flexing = <_Cell>[];
+  for (final _Cell cell in cells) {
+    if (spanned(cell).any((_Track track) => track.isFlexible)) {
+      flexing.add(cell);
+    } else {
+      (groups[cell.span(across)] ??= <_Cell>[]).add(cell);
     }
   }
-  for (final _Cell cell in wide) {
-    if (!spanned(cell).any((_Track track) => track.isFlexible)) continue;
-    share(
-      cell,
-      claimed(cell).least,
-      (_Track track) => track.isFlexible && grows(track),
-      byShare: true,
-    );
+  for (final int span in groups.keys.toList()..sort()) {
+    fit(groups[span]!);
   }
+  fit(flexing, flexible: true);
   for (final _Track track in tracks) {
-    if (track.limit < track.size) track.limit = track.size;
     if (track.limit.isInfinite) track.limit = track.size;
   }
 
@@ -673,32 +703,52 @@ double _place(List<_Track> tracks, double gap, a.BoxAlign align, double room) {
   return (first.at, last.at + last.size - first.at);
 }
 
+/// Whether the least size of an item in [tracks] is that of its content.
+bool _followsContent(_Cell cell, List<_Track> tracks, {required bool across}) {
+  if (cell.look.scrolls) return false;
+  final Iterable<_Track> own = tracks
+      .skip(cell.start(across))
+      .take(cell.span(across));
+  return own.any((_Track track) => track.low == _Kind.auto) &&
+      (cell.span(across) == 1 || !own.any((_Track track) => track.isFlexible));
+}
+
 _Claim _widthClaim(_Cell cell, List<_Track> tracks) {
   final Slab slab = cell.slab;
+  final Look look = cell.look;
   final Range claim = slab.source is RenderStyledBox
       ? claimOf(slab)
       : slab.widths;
-  final a.BoxStyle style = cell.look.style;
-  final bool sized =
+  final a.BoxStyle style = look.style;
+  final bool isSized =
       style.width != null &&
-      style.width is! a.LengthKeyword &&
-      cell.look.length(style.width, null) != null;
+      !isAuto(style.width) &&
+      (style.width is a.LengthKeyword ||
+          look.length(style.width, null) != null);
   double least = claim.min;
-  final bool flexes =
-      cell.columns > 1 &&
-      tracks
-          .skip(cell.column)
-          .take(cell.columns)
-          .any((_Track track) => track.isFlexible);
-  if (!sized && (cell.look.scrolls || flexes)) {
-    final double floor =
-        cell.look.border.across +
-        cell.look.padding(0).across +
-        marginOf(cell.look, 0).across;
-    final double? own = cell.look.length(style.minWidth, null);
-    least = math.max(floor, (own ?? 0) + marginOf(cell.look, 0).across);
+  bool cut = false;
+  if (!isSized) {
+    final a.Length? minimum = style.minWidth;
+    if (minimum == a.Length.maxContent) {
+      least = claim.max;
+    } else if ((minimum == null || isAuto(minimum)) &&
+        _followsContent(cell, tracks, across: true)) {
+      cut = true;
+    } else if (minimum is! a.LengthKeyword || isAuto(minimum)) {
+      least =
+          math.max(
+            look.border.across + look.padding(0).across,
+            look.lengthOr(minimum, null),
+          ) +
+          marginOf(look, 0).across;
+    }
   }
-  return (least: math.min(least, claim.max), min: claim.min, max: claim.max);
+  return (
+    least: math.min(least, claim.max),
+    min: claim.min,
+    max: claim.max,
+    cut: cut,
+  );
 }
 
 Range widthsOfGrid(RenderStyledBox box, Look look) {
@@ -834,18 +884,28 @@ double arrangeGrid(
         0,
         fragment.height + marginOf(cell.look, wide).along + cell.shim,
       );
-      final bool flexes =
-          cell.rows > 1 &&
-          grid.rows
-              .skip(cell.row)
-              .take(cell.rows)
-              .any((_Track track) => track.isFlexible);
+      final Look look = cell.look;
+      final a.Length? minimum = look.style.minHeight;
+      final bool isSized = look.length(look.style.height, null) != null;
+      final bool cut =
+          !isSized &&
+          (minimum == null || isAuto(minimum)) &&
+          _followsContent(cell, grid.rows, across: false);
       return (
-        least: cell.look.scrolls || flexes
-            ? math.min(tall, cell.look.lengthOr(cell.look.style.height, null))
-            : tall,
+        least: isSized || cut || cell.slab.isReplaced
+            ? tall
+            : math.min(
+                tall,
+                math.max(
+                      look.border.along + look.padding(wide).along,
+                      look.lengthOr(minimum, null),
+                    ) +
+                    marginOf(look, wide).along +
+                    cell.shim,
+              ),
         min: tall,
         max: tall,
+        cut: cut,
       );
     },
     stretches: spread == a.BoxAlign.stretch,
@@ -902,6 +962,7 @@ double arrangeGrid(
             isAuto(cell.look.style.margin?.bottom),
             cell.shim,
           ),
+      area: Size(wide, tall),
     );
     cell.fragment = fragment;
   }

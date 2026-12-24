@@ -168,6 +168,9 @@ class Fragment {
   double linesX = 0, linesY = 0;
   List<Loose> loose = <Loose>[];
 
+  /// The height that the content takes, with the frame.
+  double natural = 0;
+
   double? firstBaseline, lastBaseline;
   Strut above = Strut.none, below = Strut.none;
 
@@ -224,8 +227,10 @@ class Fragment {
   double get contentTop => border.top + padding.top;
   Sides get frame => border + padding;
 
-  void add(Fragment child, double x, double y) {
-    final (double dx, double dy) = _nudge(child);
+  /// Puts [child] at a place. A relative position refers to [area], or to the
+  /// content of the box itself.
+  void add(Fragment child, double x, double y, {Size? area}) {
+    final (double dx, double dy) = _nudge(child, area);
     children.add(Placed(x + dx, y + dy, child));
     for (final Loose item in child.loose) {
       loose.add(item.moved(x + dx, y + dy));
@@ -234,12 +239,16 @@ class Fragment {
   }
 
   /// The way that a relative position moves a box off its place.
-  (double, double) _nudge(Fragment child) {
+  (double, double) _nudge(Fragment child, Size? area) {
     if (child.source is! RenderStyledBox ||
         child.look.position != a.BoxPosition.relative) {
       return (0, 0);
     }
-    return nudgeOf(child.look, innerWidth, innerHeight);
+    return nudgeOf(
+      child.look,
+      area?.width ?? innerWidth,
+      area?.height ?? innerHeight,
+    );
   }
 }
 
@@ -326,12 +335,15 @@ Range claimOf(Slab slab) {
   final Look look = slab.look;
   final a.BoxStyle style = look.style;
   final Sides margin = marginOf(look, 0);
-  Range range = slab.widths;
+  Range range = slab is RenderStyledBox ? slab.claim : slab.widths;
   final a.Length? width = style.width;
   final double? pixels = width == null ? null : look.length(width, null);
   final double? ratio = style.aspectRatio;
   if (pixels != null) {
-    range = Range(pixels, pixels);
+    final double most = look.flow == Flow.table
+        ? math.max(pixels, range.min)
+        : pixels;
+    range = Range(most, most);
   } else if (width == a.Length.minContent) {
     range = Range(range.min, range.min);
   } else if (width == a.Length.maxContent) {
@@ -375,7 +387,9 @@ bool _hugs(Slab slab, Space space) =>
 double borderWidth(Slab slab, Space space, double least) {
   final Look look = slab.look;
   final a.BoxStyle style = look.style;
-  if (space.fixedWidth case final double fixed) return math.max(fixed, least);
+  if (space.fixedWidth case final double fixed) {
+    return look.flow == Flow.tableCell ? fixed : math.max(fixed, least);
+  }
   final double room = space.width - marginOf(look, space.width).across;
   double floor = 0;
   double? width = widthFor(style.width, slab, space.width, room);
@@ -518,7 +532,9 @@ Fragment arrangeBox(RenderStyledBox box, Space space) {
     if (height == null && result > natural) into.below = Strut.none;
     into.hollow = false;
   }
-  into.height = result;
+  into
+    ..height = result
+    ..natural = natural;
   if (result > natural && _centersContent(box)) {
     _shiftContent(into, (result - natural) / 2);
   }
@@ -831,8 +847,7 @@ void settleLoose(Fragment into, {required bool everything}) {
       : width - (left ?? 0) - (right ?? 0);
   final double offered = math.max(0, roomX - margin.across);
   final double? wanted = widthFor(style.width, box, width, offered);
-  final bool spans =
-      left != null && right != null && !box.isReplaced && !box.hugsContent;
+  final bool spans = left != null && right != null && !box.isReplaced;
   final double? tall = look.length(style.height, height);
   final bool stands = top != null && bottom != null && !box.isReplaced;
   double? fixedHeight = tall == null
@@ -1172,7 +1187,7 @@ Range widthsOfUnits(List<Unit> units, Look look) {
 }
 
 /// The widths of a styled box with its frame, apart from its own width style.
-Range widthsOf(RenderStyledBox box) {
+Range widthsOf(RenderStyledBox box, {bool sharesCount = true}) {
   final Look look = box.look;
   final double frame =
       (box.sharedBorder ?? look.border).across + look.padding(0).across;
@@ -1189,7 +1204,7 @@ Range widthsOf(RenderStyledBox box) {
   if (look.style.container != null) return Range(frame, frame);
   if (look.flow == Flow.table) {
     // Reading the table settles the lines that its cells share.
-    final Range inner = widthsOfTable(box, look);
+    final Range inner = widthsOfTable(box, look, sharesCount: sharesCount);
     return Range(snapUp(inner.min), snapUp(inner.max)).grown(
       (box.sharedBorder ?? look.border).across +
           (look.style.tableLines == a.TableLines.collapse

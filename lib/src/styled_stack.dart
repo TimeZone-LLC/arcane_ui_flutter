@@ -112,8 +112,11 @@ Rect _snapped(RenderStyledBox box, Rect rect) =>
 
 /// Paints a styled box and everything in it in the order of CSS.
 class StackPainter {
-  StackPainter(this.context);
+  StackPainter(this.context, [this.sight]);
   final PaintingContext context;
+
+  /// The part of the canvas that shows, or null for all of it.
+  final Rect? sight;
   Canvas get _canvas => context.canvas;
 
   /// Paints [box] with its transform and its effects. Its corner lies at [at].
@@ -125,12 +128,116 @@ class StackPainter {
         box.needsCompositing,
         at,
         matrix,
-        (PaintingContext context, Offset at) =>
-            StackPainter(context)._paintEffects(box, at),
+        (PaintingContext context, Offset at) => StackPainter(
+          context,
+          _sightThrough(matrix, at),
+        )._paintEffects(box, at),
       );
     } else {
       _paintEffects(box, at);
     }
+  }
+
+  // Sight
+
+  /// How far marks and letters may reach out of their boxes.
+  static const double slightInk = 64;
+
+  /// How far any shadow or outline has reached out of its box so far.
+  static double _widestInk = slightInk;
+
+  /// Notes how far a box with [style] paints outside of its frame.
+  static void noteInk(a.BoxStyle style) {
+    if (style.shadows case final List<a.Shade> shades) {
+      for (final a.Shade shade in shades) {
+        final double far = math.max(shade.x.abs(), shade.y.abs());
+        _widestInk = math.max(
+          _widestInk,
+          far + shade.spread + shade.blur * 2 + 2,
+        );
+      }
+    }
+    if (style.outline case final a.BoxLine line) {
+      _widestInk = math.max(_widestInk, line.width + (style.outlineGap ?? 0));
+    }
+  }
+
+  /// The space around a widget of another kind for what it paints outside.
+  static const double _foreignInk = 250;
+
+  bool _shows(Rect? ink) =>
+      sight == null || ink == null || ink.overlaps(sight!);
+
+  bool _reaches(Fragment item, Offset at) {
+    if (sight == null) return true;
+    final bool isForeign =
+        item.source != null && item.source is! RenderStyledBox;
+    return _shows(
+      item.extent
+          .shift(at)
+          .inflate(isForeign ? math.max(_foreignInk, _widestInk) : _widestInk),
+    );
+  }
+
+  Rect? _sightThrough(Matrix4 matrix, Offset at) {
+    final Rect? sight = this.sight;
+    if (sight == null || !_isFlat(matrix)) return null;
+    final Matrix4? back = Matrix4.tryInvert(matrix);
+    if (back == null) return null;
+    return MatrixUtils.transformRect(back, sight.shift(-at)).shift(at);
+  }
+
+  static bool _isFlat(Matrix4 matrix) =>
+      matrix.entry(3, 0) == 0 &&
+      matrix.entry(3, 1) == 0 &&
+      matrix.entry(3, 2) == 0;
+
+  static int _pass = 0, _lastPass = 0;
+
+  /// Runs [paint] with measures of its own, as boxes move from frame to frame.
+  static void measured(VoidCallback paint) {
+    final int before = _pass;
+    _pass = ++_lastPass;
+    paint();
+    _pass = before;
+  }
+
+  /// What [box] and all that it stacks may paint, against its own corner, or
+  /// null where that is not known.
+  static Rect? inkOfStack(RenderStyledBox box) {
+    if (box.inkPass == _pass) return box.ink;
+    box
+      ..inkPass = _pass
+      ..ink = _measureInk(box);
+    return box.ink;
+  }
+
+  static Rect? _measureInk(RenderStyledBox box) {
+    // A box with a layer of its own moves without another frame of this one.
+    if (box.isRepaintBoundary) return null;
+    Rect? ink;
+    if (box.inlineLines case final TextLines lines) {
+      ink = lines.extent.shift(box.inlineOrigin - box.place!.origin);
+    } else {
+      ink = box.fragment?.extent;
+    }
+    if (ink == null) return null;
+    ink = ink.inflate(_widestInk);
+    if (!box.stacks) return ink;
+    final StackPlan plan = StackPlan.of(box);
+    for (final RenderStyledBox child in plan.below.followedBy(plan.above)) {
+      final Rect? part = inkOfStack(child);
+      if (part == null) return null;
+      ink = ink!.expandToInclude(part.shift(box.offsetTo(child)));
+    }
+    if (box.look.filters) {
+      ink = ink!.inflate(box.look.style.filter!.blur * 3);
+    }
+    if (box.matrix case final Matrix4 matrix) {
+      if (!_isFlat(matrix)) return null;
+      ink = MatrixUtils.transformRect(matrix, ink!);
+    }
+    return ink;
   }
 
   void _paintEffects(RenderStyledBox box, Offset at) {
@@ -194,8 +301,8 @@ class StackPainter {
     List<a.BoxFill> mask,
     ui.ImageFilter? filter,
   ) {
-    PaintingContextCallback paint = (PaintingContext context, Offset at) =>
-        StackPainter(context)._paintLayer(box, at);
+    PaintingContextCallback paint = (PaintingContext context, Offset moved) =>
+        StackPainter(context, sight?.shift(moved - at))._paintLayer(box, moved);
     if (filter != null) {
       final PaintingContextCallback inner = paint;
       paint = (PaintingContext context, Offset at) =>
@@ -256,45 +363,52 @@ class StackPainter {
   }
 
   void _paintEntry(RenderStyledBox stack, Offset at, RenderStyledBox child) {
+    final Offset place = at + stack.offsetTo(child);
+    final Rect? ink = sight == null ? null : inkOfStack(child)?.shift(place);
+    if (!_shows(ink)) return;
     final List<RenderStyledBox> clips = clipsBetween(stack, child);
-    void paint(PaintingContext context, int step) {
+    void paint(StackPainter painter, int step) {
       if (step < clips.length) {
         final RenderStyledBox clip = clips[step];
-        StackPainter(context)._clipped(
+        painter._clipped(
           clip,
           at + stack.offsetTo(clip),
           stack.needsCompositing,
-          (PaintingContext context) => paint(context, step + 1),
+          (StackPainter painter) => paint(painter, step + 1),
         );
+      } else if (!painter._shows(ink)) {
         return;
-      }
-      final Offset place = at + stack.offsetTo(child);
-      if (child.stacks) {
-        context.paintChild(child, place);
+      } else if (child.stacks) {
+        child.sight = painter.sight;
+        painter.context.paintChild(child, place);
+        child.sight = null;
       } else {
-        StackPainter(context)
+        painter
           .._paintFrame(child, place)
           .._paintInside(child, place);
       }
     }
 
-    paint(context, 0);
+    paint(this, 0);
   }
 
   void _clipped(
     RenderStyledBox box,
     Offset at,
     bool layers,
-    void Function(PaintingContext context) paint,
+    void Function(StackPainter painter) paint,
   ) {
     final RRect clip = clipOf(box);
     final Rect rect = _snapped(box, clip.outerRect.shift(at));
+    final Rect seen = sight?.intersect(rect) ?? rect;
+    if (seen.width <= 0 || seen.height <= 0) return;
     if (clip.isRect) {
       context.pushClipRect(
         layers,
         Offset.zero,
         rect,
-        (PaintingContext context, Offset _) => paint(context),
+        (PaintingContext context, Offset _) =>
+            paint(StackPainter(context, seen)),
       );
     } else {
       context.pushClipRRect(
@@ -308,7 +422,8 @@ class StackPainter {
           bottomRight: clip.brRadius,
           bottomLeft: clip.blRadius,
         ),
-        (PaintingContext context, Offset _) => paint(context),
+        (PaintingContext context, Offset _) =>
+            paint(StackPainter(context, seen)),
       );
     }
   }
@@ -334,7 +449,7 @@ class StackPainter {
         );
       }
     } else {
-      void paint(PaintingContext context, Offset at) => StackPainter(context)
+      void paint(StackPainter painter, Offset at) => painter
         .._paintBacks(fragment, at)
         .._paintFront(fragment, at);
       if (box.look.clips && !box.isPage) {
@@ -342,10 +457,10 @@ class StackPainter {
           box,
           at,
           box.needsCompositing,
-          (PaintingContext context) => paint(context, at - box.scrollOffset),
+          (StackPainter painter) => paint(painter, at - box.scrollOffset),
         );
       } else {
-        paint(context, at - box.scrollOffset);
+        paint(this, at - box.scrollOffset);
       }
     }
     if (box.look.text.visible) {
@@ -470,6 +585,7 @@ class StackPainter {
   void _paintBacks(Fragment item, Offset at) {
     for (final Placed child in item.children) {
       final Offset place = at + Offset(child.x, child.y);
+      if (!_reaches(child.fragment, place)) continue;
       switch (child.fragment.source) {
         case final RenderStyledBox box:
           if (box.isLayered || isWhole(box)) continue;
@@ -479,8 +595,8 @@ class StackPainter {
           _folded(
             child.fragment,
             place,
-            (PaintingContext context) =>
-                StackPainter(context)._paintBacks(child.fragment, place),
+            (StackPainter painter) =>
+                painter._paintBacks(child.fragment, place),
           );
         case _:
       }
@@ -494,7 +610,7 @@ class StackPainter {
     }
     for (final Placed child in item.children) {
       final Offset place = at + Offset(child.x, child.y);
-      _paintItem(child.fragment, place);
+      if (_reaches(child.fragment, place)) _paintItem(child.fragment, place);
     }
     if (item.lines case final TextLines lines) {
       paintLines(lines, at + Offset(item.linesX, item.linesY), null);
@@ -516,8 +632,7 @@ class StackPainter {
         _folded(
           item,
           at,
-          (PaintingContext context) =>
-              StackPainter(context)._paintFront(item, at),
+          (StackPainter painter) => painter._paintFront(item, at),
         );
     }
   }
@@ -540,17 +655,18 @@ class StackPainter {
   void _folded(
     Fragment item,
     Offset at,
-    void Function(PaintingContext context) paint,
+    void Function(StackPainter painter) paint,
   ) {
     if (item.foldAt == null) {
-      paint(context);
+      paint(this);
       return;
     }
     context.pushClipRect(
       false,
       Offset.zero,
       at & Size(item.width, item.height),
-      (PaintingContext context, Offset _) => paint(context),
+      (PaintingContext context, Offset _) =>
+          paint(StackPainter(context, sight)),
     );
   }
 
@@ -583,6 +699,7 @@ class StackPainter {
       }
       final Placed child = lines.boxes[i];
       final Offset place = at + Offset(child.x, child.y);
+      if (!_reaches(child.fragment, place)) continue;
       if (child.fragment.source case final RenderStyledBox box
           when !box.isLayered && !isWhole(box)) {
         // A block between words has nothing before it that it could cover.
@@ -594,7 +711,13 @@ class StackPainter {
       }
     }
     for (final TextPiece text in lines.texts) {
-      if (text.isSeen && layeredAround(text.owner) == layer) {
+      if (text.isSeen &&
+          layeredAround(text.owner) == layer &&
+          _shows(
+            Rect.fromLTWH(text.x, text.line.top, text.width, text.line.height)
+                .shift(at)
+                .inflate(math.max(slightInk, text.bit.run.look.face.size)),
+          )) {
         _paintText(lines, text, at);
       }
     }

@@ -8,6 +8,19 @@ import 'package:arcane_ui_flutter/src/styled_pictures.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
+/// Asks for the pictures of [style], also for a box that is out of sight.
+void loadFills(a.BoxStyle style, VoidCallback onPicture) {
+  for (final List<a.BoxFill>? fills in <List<a.BoxFill>?>[
+    style.fills,
+    style.mask,
+  ]) {
+    if (fills == null) continue;
+    for (final a.BoxFill fill in fills) {
+      if (fill is a.PictureFill) PictureShelf.find(fill.source, onPicture);
+    }
+  }
+}
+
 /// Paints the color of a box and the pictures over it.
 class FillPainter {
   const FillPainter({

@@ -194,6 +194,31 @@ class Fragment {
 
   BoxConstraints? foreignConstraints;
 
+  /// All that the box and the flow in it cover, without shadows and the like.
+  late final Rect extent = _measureExtent();
+
+  Rect _measureExtent() {
+    Rect all = Offset.zero & Size(width, height);
+    final bool isBox = source is RenderStyledBox;
+    final bool cutsX = isBox && look.overflowX != a.BoxOverflow.visible;
+    final bool cutsY = isBox && look.overflowY != a.BoxOverflow.visible;
+    if (cutsX && cutsY) return all;
+    for (final Placed child in children) {
+      all = all.expandToInclude(
+        child.fragment.extent.shift(Offset(child.x, child.y)),
+      );
+    }
+    if (lines case final TextLines lines) {
+      all = all.expandToInclude(lines.extent.shift(Offset(linesX, linesY)));
+    }
+    return Rect.fromLTRB(
+      cutsX ? 0 : all.left,
+      cutsY ? 0 : all.top,
+      cutsX ? width : all.right,
+      cutsY ? height : all.bottom,
+    );
+  }
+
   double sizeAlong({required bool column}) => column ? height : width;
   double get contentLeft => border.left + padding.left;
   double get contentTop => border.top + padding.top;

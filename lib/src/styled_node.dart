@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/styled_focus.dart';
+import 'package:arcane_ui_flutter/src/styled_fill.dart';
 import 'package:arcane_ui_flutter/src/styled_layout.dart';
 import 'package:arcane_ui_flutter/src/styled_look.dart';
 import 'package:arcane_ui_flutter/src/styled_marker.dart';
@@ -522,6 +523,8 @@ class RenderStyledBox extends RenderBox
       flow,
     );
     _look = after;
+    StackPainter.noteInk(after.style);
+    if (place != null) loadFills(after.style, markNeedsPaint);
     if (before != null) _react(before, after, everything: everything);
     return after;
   }
@@ -1119,6 +1122,7 @@ class RenderStyledBox extends RenderBox
       ..place = Place(item, holder, at, Size(item.width, item.height))
       ..fragment = item
       ..inlineLines = null;
+    loadFills(look.style, markNeedsPaint);
     if (look.style.container != null && _innerWidth != item.innerWidth) {
       _arranging++;
       offerWidth(item.innerWidth);
@@ -1489,10 +1493,26 @@ class RenderStyledBox extends RenderBox
 
   StackPlan? plan;
 
+  /// What the box may paint, as measured in the frame [inkPass].
+  Rect? ink;
+  int inkPass = -1;
+
+  /// The part of the canvas that shows, handed on by the box around. A box
+  /// with a layer of its own paints all, as the layer moves without it.
+  Rect? sight;
+
   @override
   void paint(PaintingContext context, Offset offset) {
     if (place == null) return;
-    StackPainter(context).paintStack(this, offset + borderBox.topLeft);
+    final Offset at = offset + borderBox.topLeft;
+    if (_isRoot || isRepaintBoundary) {
+      final Rect? seen = isRepaintBoundary ? null : sight;
+      StackPainter.measured(
+        () => StackPainter(context, seen).paintStack(this, at),
+      );
+    } else {
+      StackPainter(context, sight).paintStack(this, at);
+    }
   }
 
   // Pointer

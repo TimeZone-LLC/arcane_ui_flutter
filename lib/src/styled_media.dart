@@ -5,10 +5,12 @@ import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/styled_box.dart';
 import 'package:arcane_ui_flutter/src/styled_layout.dart';
 import 'package:arcane_ui_flutter/src/styled_node.dart';
+import 'package:arcane_ui_flutter/src/styled_page.dart';
 import 'package:arcane_ui_flutter/src/styled_path.dart';
 import 'package:arcane_ui_flutter/src/styled_pictures.dart';
 import 'package:arcane_ui_flutter/src/styled_shape.dart';
 import 'package:arcane_ui_flutter/src/styled_speech.dart';
+import 'package:arcane_ui_flutter/src/styled_window.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
@@ -161,7 +163,10 @@ class _ImageHostState extends State<ImageHost> with TickerProviderStateMixin {
   }
 
   void _load() {
-    if (widget.image.lazy && !_isNeeded) return;
+    if (widget.image.lazy && !_isNeeded) {
+      _wait();
+      return;
+    }
     final (String source, double density) = _choose(
       MediaQuery.devicePixelRatioOf(context),
     );
@@ -173,13 +178,32 @@ class _ImageHostState extends State<ImageHost> with TickerProviderStateMixin {
       ?..addListener(_listener);
   }
 
+  RenderStyledPage? _page;
+  RenderStyledBox? _place;
+
+  /// Without a page around, the picture loads once it is painted.
+  void _wait() {
+    if (_place != null) return;
+    SchedulerBinding.instance.addPostFrameCallback((Duration _) {
+      if (!mounted || _isNeeded || _place != null) return;
+      final RenderStyledBox box =
+          context.findRenderObject()! as RenderStyledBox;
+      _place = box;
+      if (box.page case final RenderStyledPage page) {
+        _page = page
+          ..awaited[box] = _onNeeded
+          ..tellNear();
+      }
+    }, debugLabel: 'StyledImage.wait');
+  }
+
   void _onNeeded() {
     if (_isNeeded) return;
     _isNeeded = true;
     if (!widget.image.lazy) return;
-    SchedulerBinding.instance.addPostFrameCallback((Duration _) {
+    whenFree(() {
       if (mounted) _load();
-    }, debugLabel: 'StyledImage.load');
+    });
   }
 
   @override
@@ -205,6 +229,7 @@ class _ImageHostState extends State<ImageHost> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _page?.awaited.remove(_place);
     _stream?.removeListener(_listener);
     _info?.dispose();
     super.dispose();

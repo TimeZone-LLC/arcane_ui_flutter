@@ -377,6 +377,15 @@ class TextLines {
   double? firstBaseline, lastBaseline;
   bool isBlank = false;
   bool followsHeight = false;
+
+  /// All that the lines and the boxes in them cover.
+  late final Rect extent = <Rect>[
+    for (final TextPiece text in texts)
+      Rect.fromLTWH(text.x, text.line.top, text.width, text.line.height),
+    for (final InlinePiece piece in pieces) piece.rect,
+    for (final Placed box in boxes)
+      box.fragment.extent.shift(Offset(box.x, box.y)),
+  ].fold(Rect.zero, (Rect all, Rect part) => all.expandToInclude(part));
 }
 
 /// The text and boxes of one paragraph before they are broken into lines.

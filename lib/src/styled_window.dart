@@ -15,7 +15,7 @@ const Duration _smooth = Duration(milliseconds: 400);
 
 /// Runs [work] now, or after the frame where the widgets are being built or
 /// removed and none of them may ask for another build.
-void _whenFree(VoidCallback work) {
+void whenFree(VoidCallback work) {
   final SchedulerBinding scheduler = SchedulerBinding.instance;
   if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
     work();
@@ -54,7 +54,7 @@ class _Scroll implements a.PageScroll {
 
   @override
   void moveTo({double? x, double? y, bool smooth = false}) =>
-      _whenFree(() => _moveTo(x, y, smooth: smooth));
+      whenFree(() => _moveTo(x, y, smooth: smooth));
 
   void _moveTo(double? x, double? y, {required bool smooth}) {
     void move(ScrollPosition? position, double? to) {
@@ -169,7 +169,7 @@ class NativePage implements a.PageWindow {
       _revealPlace(next.fragment, smooth: routes?.smooth ?? false);
       return;
     }
-    _whenFree(() {
+    whenFree(() {
       final a.RouteHistory history = _history;
       if (routes != null) {
         _travel(next, () => _record(next));
@@ -327,7 +327,7 @@ class NativePage implements a.PageWindow {
 
   @override
   void reveal(String id, {bool smooth = false, bool nearest = false}) =>
-      _whenFree(() => _reveal(id, smooth: smooth, nearest: nearest));
+      whenFree(() => _reveal(id, smooth: smooth, nearest: nearest));
 
   void _reveal(String id, {required bool smooth, required bool nearest}) {
     final RenderStyledBox? box = find(id);
@@ -360,7 +360,7 @@ class NativePage implements a.PageWindow {
   void holdScroll(bool held) {
     if (held == isHeld) return;
     isHeld = held;
-    _whenFree(() {
+    whenFree(() {
       if (!_isGone) _changed();
     });
   }
@@ -431,7 +431,7 @@ class NativePage implements a.PageWindow {
 
   @override
   void focus(String id, {bool scrolls = true}) =>
-      _whenFree(() => _focus(id, scrolls: scrolls));
+      whenFree(() => _focus(id, scrolls: scrolls));
 
   void _focus(String id, {required bool scrolls}) {
     final RenderStyledBox? box = find(id);
@@ -449,7 +449,7 @@ class NativePage implements a.PageWindow {
 
   @override
   void moveFocus(List<String> ids, int step, {bool wraps = false}) =>
-      _whenFree(() => _moveFocus(ids, step, wraps: wraps));
+      whenFree(() => _moveFocus(ids, step, wraps: wraps));
 
   void _moveFocus(List<String> ids, int step, {required bool wraps}) {
     final Set<FocusNode> found = <FocusNode>{};

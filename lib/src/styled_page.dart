@@ -82,8 +82,34 @@ class RenderStyledPage extends RenderStyledBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    sight = offset & size;
     super.paint(context, offset);
     words?.paintHandles(context, offset);
+    tellNear();
+  }
+
+  /// What waits until its box comes near the window.
+  final Map<RenderStyledBox, VoidCallback> awaited =
+      <RenderStyledBox, VoidCallback>{};
+
+  /// The distance at which Chromium loads a lazy picture.
+  static const double _near = 1250;
+
+  void tellNear() {
+    if (awaited.isEmpty) return;
+    final Rect area = (Offset.zero & size).inflate(_near);
+    for (final MapEntry<RenderStyledBox, VoidCallback> entry
+        in awaited.entries.toList()) {
+      final RenderStyledBox box = entry.key;
+      if (!box.attached || box.place == null) continue;
+      final Rect rect = MatrixUtils.transformRect(
+        box.getTransformTo(this),
+        box.borderBox,
+      );
+      if (!rect.overlaps(area)) continue;
+      awaited.remove(box);
+      whenFree(entry.value);
+    }
   }
 
   @override

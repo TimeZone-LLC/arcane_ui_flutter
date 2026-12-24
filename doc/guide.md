@@ -2,10 +2,10 @@
 
 Use the Flutter adapter in the native app. Keep the screens, routing rules and application state in a Dart package that both your Flutter and Jaspr hosts can import. This lets a phone and a desktop share the same draft editor while each uses its own file picker.
 
-For a new project, install Flutter and run the following commands. Version 0.5.0 was tested with Flutter 3.47.9 and Dart 3.13.7. The generator creates the shared app and both hosts. It also supplies native runner files for features such as image selection and deep links.
+For a new project, install Flutter and run the following commands. Version 0.6.0 was tested with Flutter 3.47.9 and Dart 3.13.7. The generator creates the shared app and both hosts. It also supplies native runner files for features such as image selection and deep links.
 
 ```sh
-dart pub global activate arcane_ui_cli 0.5.0
+dart pub global activate arcane_ui_cli 0.6.0
 arcane create field_notes
 cd field_notes/native
 flutter devices
@@ -17,7 +17,7 @@ If several devices are available, use `flutter run -d DEVICE_ID` with an ID from
 For an existing Flutter app, add the two direct dependencies below to your Flutter project. Keep your existing Flutter SDK dependency and other application settings.
 
 ```sh
-flutter pub add arcane_ui:0.5.0 arcane_ui_flutter:0.5.0
+flutter pub add arcane_ui:0.6.0 arcane_ui_flutter:0.6.0
 ```
 
 ## Mount a shared screen
@@ -49,6 +49,26 @@ void main() {
 `ArcaneApp` creates the Flutter application shell, navigator, route history and restoration scope. Pass the shared widget directly to `child`. Wrapping the root in another `MaterialApp` introduces a second navigator and can change which overlay handles Back.
 
 Move the `ui.Theme` subtree into the shared package when you add the web host. Keep initialization, plugin registration and operating system configuration in the native app.
+
+## Show pages with their own look
+
+`ArcaneApp` also shows a `StyledPage` with its `StyledBox` widgets. The adapter lays out boxes and text by the rules of the browser and doesn't use Flutter's `Column` or `Text`. Letters differ slightly, since Flutter draws the fonts. Bundle every font that the styles name, or Flutter falls back to another one.
+
+`package:arcane_ui_flutter/testing.dart` has `styledBoxesIn`, which returns the place of every box on the page. Compare it with the boxes that a browser reports to find where the two renderers disagree.
+
+These parts differ from the browser:
+
+- `StyledImage` can't read SVG files. Use `StyledDrawing`.
+- `newTab` on a link has no effect, and `BoxDevice.reducedTransparency` never applies.
+- The scrollbar of a box inside the page can't be dragged. Escape doesn't empty a search field.
+- Boxes are laid out from left to right only.
+- An absolutely placed child of a grid ignores its `column` and `row`.
+- A grid item over several rows with an `aspectRatio` needs a width or a height.
+- Table columns can come out wider or narrower when only spanning cells cover them, or when a cell without a width holds a box with an `aspectRatio`.
+- Text that fits to a fraction of a pixel can wrap at another word.
+- `LineSeat.middle` and `LineSeat.bottom` can be off in nested boxes with different text sizes.
+- List items in newspaper columns have no marker. A `details` box that is a flex box or a grid doesn't fold.
+- Underlines cross the tails of letters, and dashes on round corners can start elsewhere.
 
 ## Add a Flutter control
 

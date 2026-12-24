@@ -1,0 +1,547 @@
+import 'dart:async';
+
+import 'package:arcane_ui/arcane_ui.dart' as a;
+import 'package:arcane_ui_flutter/src/control_feedback.dart';
+import 'package:arcane_ui_flutter/src/styled_focus.dart';
+import 'package:arcane_ui_flutter/src/styled_node.dart';
+import 'package:arcane_ui_flutter/src/styled_scroll.dart';
+import 'package:arcane_ui_flutter/src/styled_speech.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+
+const Duration _smooth = Duration(milliseconds: 400);
+
+/// Runs [work] now, or after the frame where the widgets are being built or
+/// removed and none of them may ask for another build.
+void _whenFree(VoidCallback work) {
+  final SchedulerBinding scheduler = SchedulerBinding.instance;
+  if (scheduler.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+    work();
+    return;
+  }
+  scheduler
+    ..addPostFrameCallback((Duration _) => work(), debugLabel: 'NativePage')
+    ..ensureVisualUpdate();
+}
+
+/// The scroll position of a page or of a box in it.
+class _Scroll implements a.PageScroll {
+  const _Scroll(this._across, this._along, this._seen);
+  final ScrollPosition? Function() _across, _along;
+  final Size Function() _seen;
+
+  static double _at(ScrollPosition? position) =>
+      position != null && position.hasPixels ? position.pixels : 0;
+  static double _most(ScrollPosition? position) =>
+      position != null && position.hasContentDimensions
+      ? position.maxScrollExtent
+      : 0;
+
+  @override
+  double get x => _at(_across());
+  @override
+  double get y => _at(_along());
+  @override
+  double get maxX => _most(_across());
+  @override
+  double get maxY => _most(_along());
+  @override
+  double get width => _seen().width;
+  @override
+  double get height => _seen().height;
+
+  @override
+  void moveTo({double? x, double? y, bool smooth = false}) =>
+      _whenFree(() => _moveTo(x, y, smooth: smooth));
+
+  void _moveTo(double? x, double? y, {required bool smooth}) {
+    void move(ScrollPosition? position, double? to) {
+      if (position == null || to == null || !position.hasContentDimensions) {
+        return;
+      }
+      final double at = to
+          .clamp(position.minScrollExtent, position.maxScrollExtent)
+          .toDouble();
+      smooth
+          ? unawaited(
+              position.animateTo(
+                at,
+                duration: _smooth,
+                curve: Curves.easeInOut,
+              ),
+            )
+          : position.jumpTo(at);
+    }
+
+    move(_across(), x);
+    move(_along(), y);
+  }
+
+  @override
+  a.VoidCallback follow(a.VoidCallback onScroll) {
+    final List<ScrollPosition> positions = <ScrollPosition>[
+      ?_across(),
+      ?_along(),
+    ];
+    for (final ScrollPosition position in positions) {
+      position.addListener(onScroll);
+    }
+    return () {
+      for (final ScrollPosition position in positions) {
+        position.removeListener(onScroll);
+      }
+    };
+  }
+}
+
+class _Step {
+  _Step(this.address);
+  Uri address;
+  double scroll = 0;
+}
+
+class _Watch {
+  _Watch(this.id, this.onSight);
+  final String id;
+  final ValueChanged<bool> onSight;
+  bool? seen;
+}
+
+/// The window of a page that Flutter draws.
+class NativePage implements a.PageWindow {
+  NativePage(this.vsync, this.services, this._changed);
+  final TickerProvider vsync;
+  final a.PlatformServices services;
+
+  /// Asks the widget of the page to build again.
+  final VoidCallback _changed;
+
+  final ScrollController scroller = ScrollController();
+  RenderStyledBox? root;
+  a.PageRoutes? routes;
+
+  a.RouteHistory _history = a.MemoryHistory();
+  StreamSubscription<Uri>? _moves;
+  late List<_Step> _steps = <_Step>[_Step(_history.location)];
+  int _trip = 0;
+  bool _isGone = false;
+
+  /// Follows the history of the app around the page, if it has one.
+  void join(a.RouteHistory? history) {
+    if (history != null && history != _history || _moves == null) {
+      _history = history ?? _history;
+      _steps = <_Step>[_Step(_history.location)];
+      unawaited(_moves?.cancel());
+      _moves = _history.changes.listen(_moved);
+    }
+  }
+
+  void dispose() {
+    _isGone = true;
+    unawaited(_moves?.cancel());
+    _watches.clear();
+    for (final Ticker ticker in _tickers) {
+      ticker.dispose();
+    }
+    scroller.dispose();
+  }
+
+  // Addresses
+
+  @override
+  Uri get address => _steps.last.address;
+
+  static bool _samePage(Uri a, Uri b) => a.path == b.path && a.query == b.query;
+
+  @override
+  void open(String href) {
+    final Uri? target = a.linkDestination(href);
+    if (target == null) return;
+    if (target.hasScheme) {
+      _leave(target);
+      return;
+    }
+    final Uri next = address.resolveUri(target);
+    if (_samePage(next, address) && next.hasFragment) {
+      _record(next);
+      _revealPlace(next.fragment, smooth: routes?.smooth ?? false);
+      return;
+    }
+    _whenFree(() {
+      final a.RouteHistory history = _history;
+      if (routes != null) {
+        _travel(next, () => _record(next));
+      } else if (history is a.MemoryHistory) {
+        history.open(next);
+      } else {
+        history.write(next, replace: false);
+      }
+    });
+  }
+
+  void _leave(Uri target) {
+    if (services.supports(a.Operation.open)) {
+      unawaited(services.call(a.Operation.open, target));
+    }
+  }
+
+  void _record(Uri next) {
+    if (next == address) return;
+    _steps.last.scroll = scroll.y;
+    _steps.add(_Step(next));
+    _history.write(next, replace: false);
+  }
+
+  /// Draws the page at [next], then runs [settle] and goes to its place.
+  void _travel(Uri next, VoidCallback settle, {double? scroll}) {
+    if (_isGone) return;
+    final int trip = ++_trip;
+    void arrive(bool isOpen) {
+      if (_isGone || trip != _trip) return;
+      if (!isOpen) {
+        _leave(next);
+        return;
+      }
+      settle();
+      afterBuild(() {
+        if (scroll == null) {
+          _revealPlace(next.fragment, smooth: false);
+        } else {
+          this.scroll.moveTo(y: scroll);
+        }
+        if (routes?.focus case final String id) focus(id, scrolls: false);
+      });
+    }
+
+    final FutureOr<bool> opened = routes!.open(next);
+    if (opened is Future<bool>) {
+      unawaited(opened.then(arrive));
+    } else {
+      arrive(opened);
+    }
+  }
+
+  void _revealPlace(String fragment, {required bool smooth}) {
+    if (fragment.isEmpty || fragment == 'top') {
+      scroll.moveTo(y: 0, smooth: smooth);
+    } else {
+      reveal(Uri.decodeComponent(fragment), smooth: smooth);
+    }
+  }
+
+  /// Follows a step that did not start on this page, such as the way back.
+  void _moved(Uri next) {
+    if (next == address) return;
+    final Uri before = address;
+    final double here = scroll.y;
+    double? place;
+    if (_steps.length > 1 && _steps[_steps.length - 2].address == next) {
+      _steps.removeLast();
+      place = _steps.last.scroll;
+    } else {
+      _steps.last.scroll = here;
+      _steps.add(_Step(next));
+    }
+    if (_samePage(before, next)) {
+      place == null
+          ? _revealPlace(next.fragment, smooth: false)
+          : scroll.moveTo(y: place);
+    } else if (routes != null) {
+      _travel(next, () {}, scroll: place);
+    }
+  }
+
+  @override
+  void rename(String href) {
+    final Uri? target = Uri.tryParse(href);
+    if (target == null || target.hasScheme) return;
+    final Uri next = address.resolveUri(target);
+    _steps.last.address = next;
+    _history.write(next, replace: true);
+  }
+
+  // Size and scroll
+
+  @override
+  double get width => root?.look.around.window.width ?? 0;
+  @override
+  double get height => root?.look.around.window.height ?? 0;
+  @override
+  bool get hovers =>
+      !(root?.look.around.coarsePointer ?? false) ||
+      RendererBinding.instance.mouseTracker.mouseIsConnected;
+
+  @override
+  late final a.PageScroll scroll = _Scroll(
+    () => null,
+    () => scroller.hasClients ? scroller.position : null,
+    () => root?.hasSize ?? false ? root!.size : Size.zero,
+  );
+
+  RenderStyledBox? find(String id) {
+    final RenderStyledBox? page = root;
+    if (page == null || !page.attached) return null;
+    final RenderStyledBox? box = boxNamed(page, id);
+    return box != null && _isShown(box) ? box : null;
+  }
+
+  static bool _isShown(RenderStyledBox box) {
+    RenderObject? node = box;
+    while (node != null) {
+      if (node is RenderStyledBox && node.place == null) return false;
+      node = node.parent;
+    }
+    return true;
+  }
+
+  @override
+  a.PageScroll? scrollOf(String id) {
+    final RenderStyledBox? box = find(id);
+    if (box == null || !box.look.scrolls) return null;
+    return _Scroll(
+      () => _position(find(id)?.scrollX),
+      () => _position(find(id)?.scrollY),
+      () => find(id)?.size ?? Size.zero,
+    );
+  }
+
+  static ScrollPosition? _position(ViewportOffset? offset) =>
+      offset is ScrollPosition ? offset : null;
+
+  Rect? _areaOf(RenderStyledBox box) {
+    final RenderStyledBox? page = root;
+    if (page == null || !box.attached) return null;
+    return MatrixUtils.transformRect(box.getTransformTo(page), box.borderBox);
+  }
+
+  @override
+  a.BoxArea? areaOf(String id) {
+    final RenderStyledBox? box = find(id);
+    final Rect? area = box == null ? null : _areaOf(box);
+    return area == null
+        ? null
+        : a.BoxArea(area.left, area.top, area.width, area.height);
+  }
+
+  @override
+  void reveal(String id, {bool smooth = false, bool nearest = false}) =>
+      _whenFree(() => _reveal(id, smooth: smooth, nearest: nearest));
+
+  void _reveal(String id, {required bool smooth, required bool nearest}) {
+    final RenderStyledBox? box = find(id);
+    if (box == null) return;
+    if (nearest) {
+      box.showOnScreen(
+        duration: smooth ? _smooth : Duration.zero,
+        curve: Curves.easeInOut,
+      );
+      return;
+    }
+    RenderStyledBox? around = box.enclosing;
+    while (around != null && !around.isPage) {
+      if (around.isScroller) {
+        revealIn(around, box, null, Duration.zero, Curves.linear);
+      }
+      around = around.enclosing;
+    }
+    final Rect? area = _areaOf(box);
+    if (area == null) return;
+    scroll.moveTo(
+      y: scroll.y + area.top - insetAbove(root!, box),
+      smooth: smooth,
+    );
+  }
+
+  bool isHeld = false;
+
+  @override
+  void holdScroll(bool held) {
+    if (held == isHeld) return;
+    isHeld = held;
+    _whenFree(() {
+      if (!_isGone) _changed();
+    });
+  }
+
+  final List<a.VoidCallback> _resizes = <a.VoidCallback>[];
+
+  @override
+  a.VoidCallback onResize(a.VoidCallback callback) {
+    _resizes.add(callback);
+    return () => _resizes.remove(callback);
+  }
+
+  void tellSize() {
+    for (final a.VoidCallback callback in _resizes.toList()) {
+      callback();
+    }
+  }
+
+  // Sight
+
+  final List<_Watch> _watches = <_Watch>[];
+  bool _looks = false;
+
+  @override
+  a.VoidCallback watch(String id, a.ValueChanged<bool> onSight) {
+    final _Watch watch = _Watch(id, onSight);
+    _watches.add(watch);
+    _lookSoon();
+    SchedulerBinding.instance.ensureVisualUpdate();
+    return () => _watches.remove(watch);
+  }
+
+  /// Looks again after every frame, for as long as anyone asks.
+  void _lookSoon() {
+    if (_looks) return;
+    _looks = true;
+    SchedulerBinding.instance.addPostFrameCallback((Duration _) {
+      _looks = false;
+      if (_isGone || _watches.isEmpty) return;
+      for (final _Watch watch in _watches.toList()) {
+        final RenderStyledBox? box = find(watch.id);
+        final Rect? area = box == null ? null : _areaOf(box);
+        final Rect window = Offset.zero & Size(width, height);
+        final bool seen =
+            area != null &&
+            area.left <= window.right &&
+            area.right >= window.left &&
+            area.top <= window.bottom &&
+            area.bottom >= window.top;
+        if (watch.seen == seen || !_watches.contains(watch)) continue;
+        watch.seen = seen;
+        watch.onSight(seen);
+      }
+      _lookSoon();
+    }, debugLabel: 'NativePage.watch');
+  }
+
+  // Focus
+
+  /// Tells whether a widget of the page has the focus.
+  bool Function() holdsFocus = () => false;
+
+  @override
+  bool get hasFocus => holdsFocus();
+
+  @override
+  bool get showsFocus => keyboardInUse;
+
+  @override
+  void focus(String id, {bool scrolls = true}) =>
+      _whenFree(() => _focus(id, scrolls: scrolls));
+
+  void _focus(String id, {required bool scrolls}) {
+    final RenderStyledBox? box = find(id);
+    final FocusNode? node = box?.focusNode;
+    if (box == null || node == null) return;
+    node.requestFocus();
+    if (scrolls) box.showOnScreen();
+  }
+
+  /// What a tap on the label of a control does.
+  void press(String id) {
+    focus(id);
+    find(id)?.onPress?.call();
+  }
+
+  @override
+  void moveFocus(List<String> ids, int step, {bool wraps = false}) =>
+      _whenFree(() => _moveFocus(ids, step, wraps: wraps));
+
+  void _moveFocus(List<String> ids, int step, {required bool wraps}) {
+    final Set<FocusNode> found = <FocusNode>{};
+    void collect(RenderObject from) {
+      if (from is RenderStyledBox) {
+        final FocusNode? node = from.focusNode;
+        if (node != null && node.canRequestFocus) found.add(node);
+      }
+      from.visitChildren(collect);
+    }
+
+    for (final String id in ids) {
+      if (find(id) case final RenderStyledBox box) collect(box);
+    }
+    final List<FocusNode> nodes = PageOrder.sorted(found);
+    if (nodes.isEmpty) return;
+    final int at = nodes.indexWhere((FocusNode node) => node.hasPrimaryFocus);
+    int next;
+    if (at < 0) {
+      next = step < 0 ? nodes.length - 1 : 0;
+    } else if (wraps) {
+      next = (at + step) % nodes.length;
+    } else {
+      next = (at + step).clamp(0, nodes.length - 1);
+    }
+    nodes[next].requestFocus();
+    nodes[next].context?.findRenderObject()?.showOnScreen();
+  }
+
+  // Keys
+
+  final List<a.KeyHandler> _keys = <a.KeyHandler>[];
+
+  @override
+  a.VoidCallback onKey(a.KeyHandler handler) {
+    _keys.add(handler);
+    return () => _keys.remove(handler);
+  }
+
+  /// Offers a key to those that follow the page, the last one first.
+  bool usesKey(a.KeyPress press) {
+    for (final a.KeyHandler handler in _keys.reversed.toList()) {
+      if (_keys.contains(handler) && handler(press)) return true;
+    }
+    return false;
+  }
+
+  // Time
+
+  @override
+  void afterBuild(a.VoidCallback callback) {
+    SchedulerBinding.instance
+      ..addPostFrameCallback((Duration _) {
+        if (!_isGone) callback();
+      }, debugLabel: 'NativePage.afterBuild')
+      ..ensureVisualUpdate();
+  }
+
+  final Set<Ticker> _tickers = <Ticker>{};
+
+  @override
+  a.VoidCallback everyFrame(a.ValueChanged<Duration> onFrame) {
+    final Ticker ticker = vsync.createTicker(
+      (Duration _) =>
+          onFrame(SchedulerBinding.instance.currentSystemFrameTimeStamp),
+    );
+    _tickers.add(ticker);
+    unawaited(ticker.start().orCancel.catchError((Object _) {}));
+    return () {
+      if (_tickers.remove(ticker)) ticker.dispose();
+    };
+  }
+
+  // Device
+
+  @override
+  Future<bool> copy(String text) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  static final Map<String, String> _kept = <String, String>{};
+
+  @override
+  void remember(String name, String? value) {
+    value == null ? _kept.remove(name) : _kept[name] = value;
+  }
+
+  @override
+  String? recall(String name) => _kept[name];
+}

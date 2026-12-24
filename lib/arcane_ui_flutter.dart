@@ -65,6 +65,7 @@ import 'package:arcane_ui_flutter/src/range_slider.dart';
 import 'package:arcane_ui_flutter/src/slider_face.dart';
 import 'package:arcane_ui_flutter/src/slider_frame.dart';
 import 'package:arcane_ui_flutter/src/selectable_text.dart';
+import 'package:arcane_ui_flutter/src/styled_widgets.dart';
 import 'package:arcane_ui_flutter/src/screens.dart';
 import 'package:arcane_ui_flutter/src/toast.dart';
 import 'package:arcane_ui_flutter/src/trailing_link.dart';
@@ -457,6 +458,7 @@ class _Node extends h.StatelessWidget {
   h.Widget build(h.BuildContext context) {
     final w = node;
     final c = _context(context, host);
+    if (styledWidget(w, c, host.render) case final h.Widget part) return part;
     if (w is a.StatefulWidget) return _Mounted(host, w);
     if (w is DatePickerControl) {
       return DateFieldScope(child: _PickerField(w, host));

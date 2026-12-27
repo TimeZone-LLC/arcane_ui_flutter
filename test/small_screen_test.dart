@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:flutter/material.dart' as f;
 import 'package:flutter_test/flutter_test.dart';
@@ -51,10 +53,15 @@ void main() {
         <String>['Project updates', 'Change review schedule'],
       );
     });
-    testWidgets('a menu row keeps its shortcut on a phone at $text', (
+    testWidgets('a menu row keeps its keys in a small window at $text', (
       WidgetTester tester,
     ) async {
       phone(tester, text);
+      final TestGesture mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.addPointer();
+      addTearDown(mouse.removePointer);
       await expectFits(
         tester,
         a.Center(
@@ -73,7 +80,7 @@ void main() {
             ],
           ),
         ),
-        <String>['Show project details', 'Control + Shift + Enter'],
+        <String>['Show project details', 'Ctrl+Shift+Enter'],
       );
     });
     testWidgets('a command keeps its shortcut on a phone at $text', (

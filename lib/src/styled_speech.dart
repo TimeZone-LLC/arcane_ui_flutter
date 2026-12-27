@@ -53,6 +53,7 @@ class BoxSpeech {
     words.current,
     words.live,
     words.popup,
+    words.range,
     words.invalid,
     words.modal,
     words.busy,
@@ -78,9 +79,18 @@ const Set<a.BoxRole> _plainRoles = <a.BoxRole>{
   a.BoxRole.tabList,
   a.BoxRole.tabPanel,
   a.BoxRole.listbox,
+  a.BoxRole.radioGroup,
   a.BoxRole.menu,
   a.BoxRole.tree,
   a.BoxRole.dialog,
+  a.BoxRole.table,
+  a.BoxRole.grid,
+  a.BoxRole.rowGroup,
+  a.BoxRole.row,
+  a.BoxRole.cell,
+  a.BoxRole.gridCell,
+  a.BoxRole.columnHeader,
+  a.BoxRole.rowHeader,
   ..._liveRoles,
 };
 
@@ -202,6 +212,11 @@ void describeBox(RenderStyledBox box, SemanticsConfiguration config) {
   if (words.current != null) config.isSelected = true;
   if (words.pressed case final bool pressed) config.isToggled = pressed;
   if (words.checked case final bool checked) config.isChecked = checked;
+  if (role == a.BoxRole.radio) config.isInMutuallyExclusiveGroup = true;
+  if (words.range case final a.BoxRange range) {
+    config.value = range.text ?? _figure(range.value);
+    config.isSlider = role == a.BoxRole.slider;
+  }
   if (_isLive(words) && name != null) config.liveRegion = true;
   if (words.invalid) {
     config.validationResult = SemanticsValidationResult.invalid;
@@ -215,6 +230,9 @@ void describeBox(RenderStyledBox box, SemanticsConfiguration config) {
     config.onTap = onTap;
   }
 }
+
+String _figure(double value) =>
+    value == value.roundToDouble() ? '${value.toInt()}' : '$value';
 
 /// Whether a change of the text in [node] is to be told at once. A reader
 /// announces the piece that has changed, not the box around it.

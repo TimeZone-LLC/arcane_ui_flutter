@@ -47,6 +47,9 @@ a.Widget nativeDialog(a.ArcaneDialog dialog, a.BuildContext context) {
     alert: built.alert,
     isOpen: built.isOpen,
     placement: built.placement,
+    nearTop: built.nearTop,
+    fillsPhone: built.fillsPhone,
+    closeLabel: built.closeLabel,
     showBackdrop: built.showBackdrop,
     showDragHandle: built.showDragHandle,
     width: switch ((dialog, look.panel.drawerWidth)) {
@@ -108,7 +111,7 @@ class _NativePanelContentState extends State<NativePanelContent> {
       _ => (null, null, null, null),
     };
     final Widget? close = d.closesFromTitle(look.theme)
-        ? PanelClose(onClose: d.onClose!)
+        ? PanelClose(onClose: d.onClose!, label: d.closeLabel)
         : null;
     final Widget? band =
         header == null ||
@@ -211,6 +214,10 @@ class _NativePanelContentState extends State<NativePanelContent> {
         ),
     ];
     final List<a.Widget> actions = d.actions ?? const <a.Widget>[];
+    final Widget? bar = band ?? (face.titleBar ? lead : null);
+    // The line of the title is the only one if nothing is between.
+    final bool bare = bar != null && body.isEmpty && actions.isNotEmpty;
+    Widget ruled(Widget part) => bare ? part : look.panelActions(part);
     final Widget main = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -222,9 +229,9 @@ class _NativePanelContentState extends State<NativePanelContent> {
           part,
         ],
         if (actions.isNotEmpty) ...<Widget>[
-          SizedBox(height: face.actionGap),
+          if (!bare) SizedBox(height: face.actionGap),
           beside(
-            look.panelActions(
+            ruled(
               look.fillsActions(context)
                   ? FilledRun(
                       gap: face.spacing,
@@ -253,12 +260,11 @@ class _NativePanelContentState extends State<NativePanelContent> {
     final bool ended = actions.isNotEmpty || footer != null;
     final Widget padded = Padding(
       padding: EdgeInsets.only(
-        top: inset.top,
+        top: bare ? face.actionFoot ?? inset.top : inset.top,
         bottom: ended ? face.actionFoot ?? inset.bottom : inset.bottom,
       ),
       child: main,
     );
-    final Widget? bar = band ?? (face.titleBar ? lead : null);
     return bar == null
         ? padded
         : Column(
@@ -292,7 +298,7 @@ class _NativePanelContentState extends State<NativePanelContent> {
     final VoidCallback? onClose = d.showCloseButton ? d.onClose : null;
     final String? words = d.title;
     final a.Button button = a.Button(
-      label: 'Close',
+      label: d.closeLabel,
       variant: palette.quietClose
           ? a.ButtonVariant.ghost
           : a.ButtonVariant.outline,
@@ -305,6 +311,7 @@ class _NativePanelContentState extends State<NativePanelContent> {
           ? null
           : PanelClose(
               onClose: onClose,
+              label: d.closeLabel,
               child: look.panel.titleBar ? null : render(button),
             ),
     );
@@ -333,7 +340,7 @@ class _NativePanelContentState extends State<NativePanelContent> {
     final bool touch = coarsePointer(context);
     final Color ink = Color(look.theme.colors.roles!.primary);
     final Widget close = PressTarget(
-      label: 'Close',
+      label: d.closeLabel,
       onTap: onClose,
       size: touch ? const Size.square(44) : const Size(0, 34),
       ring: FocusRing.inside(look.theme, ink),
@@ -390,8 +397,14 @@ class _NativePanelContentState extends State<NativePanelContent> {
 
 /// The cross in the corner. Fingers get a larger target around the same mark.
 class PanelClose extends StatelessWidget {
-  const PanelClose({required this.onClose, this.child, super.key});
+  const PanelClose({
+    required this.onClose,
+    required this.label,
+    this.child,
+    super.key,
+  });
   final VoidCallback onClose;
+  final String label;
 
   /// A button of its own in place of the cross.
   final Widget? child;
@@ -401,7 +414,7 @@ class PanelClose extends StatelessWidget {
     if (child case final Widget button) return button;
     final NativeLook look = NativeLook.from(context);
     return PressTarget(
-      label: 'Close',
+      label: label,
       onTap: onClose,
       size: coarsePointer(context)
           ? const Size.square(44)

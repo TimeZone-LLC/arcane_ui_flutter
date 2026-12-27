@@ -11,6 +11,7 @@ import 'package:arcane_ui_flutter/src/cell_frame.dart' show cellWidth;
 import 'package:arcane_ui_flutter/src/classic.dart';
 import 'package:arcane_ui_flutter/src/command.dart' show SearchRow;
 import 'package:arcane_ui_flutter/src/control_feedback.dart';
+import 'package:arcane_ui_flutter/src/escape_watch.dart';
 import 'package:arcane_ui_flutter/src/field_face.dart';
 import 'package:arcane_ui_flutter/src/fonts.dart'
     show GrownMarks, LucideMark, faceFallback;
@@ -21,9 +22,11 @@ import 'package:arcane_ui_flutter/src/looks/shadcn.dart' show shadcnShadow;
 import 'package:arcane_ui_flutter/src/menu.dart';
 import 'package:arcane_ui_flutter/src/menu_rows.dart';
 import 'package:arcane_ui_flutter/src/month.dart';
+import 'package:arcane_ui_flutter/src/panel.dart' show Appearing;
 import 'package:arcane_ui_flutter/src/paper.dart';
 import 'package:arcane_ui_flutter/src/pixel_art.dart';
 import 'package:arcane_ui_flutter/src/prompt_line.dart';
+import 'package:arcane_ui_flutter/src/styled_focus.dart' show OneLine;
 import 'package:arcane_ui_flutter/src/text_chrome.dart' show typeAhead;
 import 'package:arcane_ui_flutter/src/whole_pixels.dart';
 import 'package:arcane_ui_flutter/src/window_insets.dart';
@@ -63,6 +66,7 @@ class NativePicker extends StatefulWidget {
 class _NativePickerState extends State<NativePicker> {
   final portal = OverlayPortalController();
   final scope = FocusScopeNode();
+  final EscapeWatch keys = EscapeWatch();
   bool outside = false;
 
   @override
@@ -73,6 +77,11 @@ class _NativePickerState extends State<NativePicker> {
 
   void show() {
     portal.show();
+    keys.start(context, () {
+      if (!widget.open || widget.panel.onClose == null) return false;
+      close();
+      return true;
+    });
     if (widget.face.date) {
       // Autofocus alone does not transfer focus from a keyboard-opened trigger.
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -93,6 +102,7 @@ class _NativePickerState extends State<NativePicker> {
         show();
       } else {
         portal.hide();
+        keys.end();
         if (!outside && !widget.disabled && widget.focus.canRequestFocus) {
           widget.focus.requestFocus();
         }
@@ -103,6 +113,7 @@ class _NativePickerState extends State<NativePicker> {
 
   @override
   void dispose() {
+    keys.end();
     scope.dispose();
     super.dispose();
   }
@@ -151,29 +162,31 @@ class _NativePickerState extends State<NativePicker> {
                 touch,
                 rtl: Directionality.of(context) == TextDirection.rtl,
               ),
-              child: TapRegion(
-                groupId: this,
-                child: FocusScope(
-                  node: scope,
-                  autofocus: true,
-                  child: Semantics(
-                    container: true,
-                    explicitChildNodes: true,
-                    role: SemanticsRole.dialog,
-                    identifier: panel.id,
-                    label: panel.title ?? panel.defaultLabel,
-                    child: _surface(
-                      context,
-                      field,
-                      widget.face.date
-                          ? widget.render(
-                              insetMonth(
-                                panel.child!,
-                                _monthPadding(field, touch).left,
-                              ),
-                            )
-                          : GrownMarks(child: _Options(widget)),
-                      month: widget.face.date ? viewport.width : null,
+              child: Appearing(
+                child: TapRegion(
+                  groupId: this,
+                  child: FocusScope(
+                    node: scope,
+                    autofocus: true,
+                    child: Semantics(
+                      container: true,
+                      explicitChildNodes: true,
+                      role: SemanticsRole.dialog,
+                      identifier: panel.id,
+                      label: panel.title ?? panel.defaultLabel,
+                      child: _surface(
+                        context,
+                        field,
+                        widget.face.date
+                            ? widget.render(
+                                insetMonth(
+                                  panel.child!,
+                                  _monthPadding(field, touch).left,
+                                ),
+                              )
+                            : GrownMarks(child: _Options(widget)),
+                        month: widget.face.date ? viewport.width : null,
+                      ),
                     ),
                   ),
                 ),
@@ -406,6 +419,11 @@ class _Options extends StatefulWidget {
 class _OptionsState extends State<_Options> {
   final searchFocus = FocusNode();
   final nodes = <a.Key, FocusNode>{};
+
+  /// How many options a long list draws before somebody scrolls on.
+  static const int step = 100;
+  int drawn = step;
+  ScrollPosition? scroll;
   NativePicker get picker => widget.picker;
   a.FieldFace get field => picker.face.field;
   List<a.Widget> get content => picker.panel.children!;
@@ -428,12 +446,46 @@ class _OptionsState extends State<_Options> {
       .takeWhile((item) => item is a.Text && item.muted && !item.heading)
       .cast<a.Text>();
 
-  Iterable<a.Button> get enabled =>
-      content.where(isOption).cast<a.Button>().where((item) => item.enabled);
+  Iterable<a.Button> get options => content.where(isOption).cast<a.Button>();
+  Iterable<a.Button> get enabled => options.where((item) => item.enabled);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ScrollPosition? found = Scrollable.maybeOf(context)?.position;
+    if (found == scroll) return;
+    scroll?.removeListener(scrolled);
+    scroll = found?..addListener(scrolled);
+  }
+
+  /// Draws more options once the end of the drawn ones is near.
+  void scrolled() {
+    if (scroll!.extentAfter > 600 || drawn >= options.length) return;
+    setState(() => drawn += step);
+  }
+
+  void focusOption(a.Button item) {
+    void give() {
+      final FocusNode? target = nodes[item.key];
+      target?.requestFocus();
+      if (target?.context case final BuildContext context?) {
+        Scrollable.ensureVisible(context);
+      }
+    }
+
+    final int place = options.toList().indexOf(item) + 1;
+    if (place <= drawn) return give();
+    setState(() => drawn = place + step);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) give();
+    });
+  }
 
   @override
   void didUpdateWidget(_Options oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final a.Widget? before = oldWidget.picker.panel.children!.firstOrNull;
+    if (before is a.TextInput && before.value != search?.value) drawn = step;
     final keys = content.where(isOption).map((item) => item.key).toSet();
     nodes.removeWhere((key, node) {
       if (keys.contains(key)) return false;
@@ -444,6 +496,7 @@ class _OptionsState extends State<_Options> {
 
   @override
   void dispose() {
+    scroll?.removeListener(scrolled);
     searchFocus.dispose();
     controller.dispose();
     for (final node in nodes.values) {
@@ -471,9 +524,11 @@ class _OptionsState extends State<_Options> {
       submit();
       return KeyEventResult.handled;
     }
-    final choices = enabled.map((item) => nodes[item.key]!).toList();
+    final List<a.Button> choices = enabled.toList();
     if (choices.isEmpty) return KeyEventResult.ignored;
-    final index = choices.indexWhere((node) => node.hasFocus);
+    final index = choices.indexWhere(
+      (item) => nodes[item.key]?.hasFocus ?? false,
+    );
     if (index < 0 && !searchFocus.hasFocus) return KeyEventResult.ignored;
     final next = switch (key) {
       LogicalKeyboardKey.arrowDown => (index + 1) % choices.length,
@@ -483,9 +538,7 @@ class _OptionsState extends State<_Options> {
       _ => null,
     };
     if (next == null) return typeAhead(list, event);
-    final target = choices[next];
-    target.requestFocus();
-    if (target.context case final context?) Scrollable.ensureVisible(context);
+    focusOption(choices[next]);
     return KeyEventResult.handled;
   }
 
@@ -494,10 +547,12 @@ class _OptionsState extends State<_Options> {
     final editor = search;
     final first = editor == null ? enabled.firstOrNull : null;
     final rows = <Widget>[];
-    for (int i = 0; i < content.length; i++) {
+    int places = 0;
+    for (int i = 0; i < content.length && places < drawn; i++) {
       final item = content[i];
       if (item == editor || item == picker.footer) continue;
       if (item is a.Button && isOption(item)) {
+        places++;
         final notes = captions(i).toList();
         rows.add(option(item, item == first, notes));
         i += notes.length;
@@ -809,14 +864,7 @@ class _OptionsState extends State<_Options> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              WholePixels.when(
-                field.classic,
-                child: Text(
-                  item.label!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+              WholePixels.when(field.classic, child: OneLine(item.label!)),
               for (final note in notes)
                 Builder(
                   builder: (context) => WholePixels.when(
@@ -855,7 +903,9 @@ class _OptionsState extends State<_Options> {
     final bool studio = field.studio;
     final a.ThemePalette p = field.palette;
     final NativeLook look = NativeLook.from(context);
-    final MenuLook rows = studio ? look.options : look.menu();
+    final MenuLook rows = studio
+        ? look.options(touch: coarsePointer(context))
+        : look.menu();
     final double gap = studio ? _skin.denseGap : 10;
     final Widget entry = _entry(
       item,

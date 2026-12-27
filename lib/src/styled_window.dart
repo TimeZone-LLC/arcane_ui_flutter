@@ -30,7 +30,9 @@ void whenFree(VoidCallback work) {
 class _Scroll implements a.PageScroll {
   const _Scroll(this._across, this._along, this._seen);
   final ScrollPosition? Function() _across, _along;
-  final Size Function() _seen;
+
+  /// The part in sight, by the corner of the page.
+  final Rect Function() _seen;
 
   static double _at(ScrollPosition? position) =>
       position != null && position.hasPixels ? position.pixels : 0;
@@ -51,6 +53,12 @@ class _Scroll implements a.PageScroll {
   double get width => _seen().width;
   @override
   double get height => _seen().height;
+
+  @override
+  a.BoxArea get area {
+    final Rect seen = _seen();
+    return a.BoxArea(seen.left, seen.top, seen.width, seen.height);
+  }
 
   @override
   void moveTo({double? x, double? y, bool smooth = false}) =>
@@ -107,6 +115,13 @@ class _Watch {
   final String id;
   final ValueChanged<bool> onSight;
   bool? seen;
+}
+
+class _Size {
+  _Size(this.id, this.callback);
+  final String id;
+  final a.VoidCallback callback;
+  Size? last;
 }
 
 /// The window of a page that Flutter draws.
@@ -274,10 +289,13 @@ class NativePage implements a.PageWindow {
       RendererBinding.instance.mouseTracker.mouseIsConnected;
 
   @override
+  bool get isApple => isAppleKeyboard;
+
+  @override
   late final a.PageScroll scroll = _Scroll(
     () => null,
     () => scroller.hasClients ? scroller.position : null,
-    () => root?.hasSize ?? false ? root!.size : Size.zero,
+    () => root?.hasSize ?? false ? Offset.zero & root!.size : Rect.zero,
   );
 
   RenderStyledBox? find(String id) {
@@ -299,12 +317,32 @@ class NativePage implements a.PageWindow {
   @override
   a.PageScroll? scrollOf(String id) {
     final RenderStyledBox? box = find(id);
-    if (box == null || !box.look.scrolls) return null;
-    return _Scroll(
-      () => _position(find(id)?.scrollX),
-      () => _position(find(id)?.scrollY),
-      () => find(id)?.size ?? Size.zero,
-    );
+    return box == null || !box.look.scrolls ? null : _scrollIn(() => find(id));
+  }
+
+  _Scroll _scrollIn(RenderStyledBox? Function() box) => _Scroll(
+    () => _position(box()?.scrollX),
+    () => _position(box()?.scrollY),
+    () => switch (box()) {
+      final RenderStyledBox box => _areaOf(box) ?? Rect.zero,
+      null => Rect.zero,
+    },
+  );
+
+  @override
+  a.PageScroll scrollAround(String id) {
+    RenderStyledBox? around = find(id)?.enclosing;
+    while (around != null && !around.isPage) {
+      final ScrollPosition? along = _position(around.scrollY);
+      if (along != null &&
+          along.hasContentDimensions &&
+          along.maxScrollExtent > 0) {
+        final RenderStyledBox box = around;
+        return _scrollIn(() => box.attached ? box : null);
+      }
+      around = around.enclosing;
+    }
+    return scroll;
   }
 
   static ScrollPosition? _position(ViewportOffset? offset) =>
@@ -373,6 +411,48 @@ class NativePage implements a.PageWindow {
     return () => _resizes.remove(callback);
   }
 
+  final List<_Size> _sizes = <_Size>[];
+  bool _measures = false;
+
+  /// Flutter lays a page out and paints it in one go, so a box is looked at
+  /// after the frame.
+  @override
+  a.VoidCallback onSize(String id, a.VoidCallback callback) {
+    final _Size size = _Size(id, callback);
+    _sizes.add(size);
+    _measureSoon();
+    SchedulerBinding.instance.ensureVisualUpdate();
+    return () => _sizes.remove(size);
+  }
+
+  void _measureSoon() {
+    if (_measures) return;
+    _measures = true;
+    SchedulerBinding.instance.addPostFrameCallback((Duration _) {
+      _measures = false;
+      if (_isGone || _sizes.isEmpty) return;
+      for (final _Size size in _sizes.toList()) {
+        final Size? now = find(size.id)?.size;
+        if (now == size.last || !_sizes.contains(size)) continue;
+        size.last = now;
+        size.callback();
+      }
+      _measureSoon();
+    }, debugLabel: 'NativePage.onSize');
+  }
+
+  @override
+  a.PageFullScreen get fullScreen => const a.NoFullScreen();
+
+  @override
+  bool get takesFiles => false;
+
+  @override
+  a.VoidCallback onFiles({
+    required a.ValueChanged<bool> onHover,
+    required a.ValueChanged<List<a.PageFile>> onDrop,
+  }) => () {};
+
   void tellSize() {
     for (final a.VoidCallback callback in _resizes.toList()) {
       callback();
@@ -421,10 +501,23 @@ class NativePage implements a.PageWindow {
   // Focus
 
   /// Tells whether a widget of the page has the focus.
-  bool Function() holdsFocus = () => false;
+  bool Function() isFocused = () => false;
 
   @override
-  bool get hasFocus => holdsFocus();
+  bool get hasFocus => isFocused();
+
+  @override
+  bool holdsFocus(String id) {
+    final RenderStyledBox? page = root;
+    if (page == null || !page.attached || !hasFocus) return false;
+    final RenderStyledBox? box = boxNamed(page, id);
+    RenderObject? node = FocusManager.instance.primaryFocus?.context
+        ?.findRenderObject();
+    while (node != null && node != box) {
+      node = node.parent;
+    }
+    return node != null;
+  }
 
   @override
   bool get showsFocus => keyboardInUse;
@@ -437,7 +530,12 @@ class NativePage implements a.PageWindow {
     final RenderStyledBox? box = find(id);
     final FocusNode? node = box?.focusNode;
     if (box == null || node == null) return;
-    node.requestFocus();
+    if (node case BoxFocusNode(:final VoidCallback markText?)) markText();
+    if (node case BoxFocusNode(canRequestFocus: false)) {
+      node.lend();
+    } else {
+      node.requestFocus();
+    }
     if (scrolls) box.showOnScreen();
   }
 

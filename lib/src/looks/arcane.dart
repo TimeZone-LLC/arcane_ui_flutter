@@ -67,7 +67,7 @@ class ArcaneLook extends NativeLook {
   MenuLook menu({bool bar = false, bool contextual = false}) => _rows();
 
   @override
-  MenuLook get options => _rows(
+  MenuLook options({bool touch = false}) => _rows(
     picked: BoxDecoration(color: Color(p.accent), borderRadius: _sm),
   );
 

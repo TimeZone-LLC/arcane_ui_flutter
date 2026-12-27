@@ -32,6 +32,7 @@ Widget styledToggle(
   final bool house = face.skin.arcane;
   final bool studio = face.skin.studio;
   final bool touch = coarsePointer(context);
+  final double letters = controlLetters(context, theme, face.fontSize);
   final a.ComicPrint? print = a.ComicPrint.of(theme);
   final String? label = face.label;
   final Color ink = Color(face.ink);
@@ -100,7 +101,7 @@ Widget styledToggle(
             fontFamily: face.font,
             fontFamilyFallback: faceFallback(face.font),
             leadingDistribution: faceLeading(face.font),
-            fontSize: face.fontSize,
+            fontSize: letters,
             height: face.line,
             letterSpacing: face.tracking,
             fontWeight: FontWeight.values[face.weight ~/ 100 - 1],

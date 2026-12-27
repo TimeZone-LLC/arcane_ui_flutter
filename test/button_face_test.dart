@@ -274,7 +274,8 @@ void main() {
       );
       expect(tester.widget<FilledButton>(button).clipBehavior, Clip.none);
       expect(font.fontFamily, face.font);
-      expect(font.fontSize, face.size);
+      // Studio has the type of its editors under a finger.
+      expect(font.fontSize, face.studio ? 16 : face.size);
       expect(font.letterSpacing, face.tracking);
       expect(
         tester.getSemantics(button),

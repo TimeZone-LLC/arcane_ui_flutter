@@ -435,8 +435,8 @@ abstract class NativeLook {
       );
   MenuLook menu({bool bar = false, bool contextual = false});
 
-  /// The options of a select field.
-  MenuLook get options => menu();
+  /// The options of a select field, which a finger may find in other type.
+  MenuLook options({bool touch = false}) => menu();
 
   /// The actions of a command palette.
   MenuLook get commands => menu();
@@ -650,6 +650,32 @@ bool coarsePointer(BuildContext context) =>
       TargetPlatform.fuchsia => true,
       _ => false,
     };
+
+/// Marks a line without an editor, such as the foot of a page or a message.
+/// Its controls keep the small type of the words beside them.
+class QuietLine extends InheritedWidget {
+  const QuietLine({this.isFoot = false, required super.child, super.key});
+  final bool isFoot;
+
+  static QuietLine? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<QuietLine>();
+
+  @override
+  bool updateShouldNotify(QuietLine oldWidget) => isFoot != oldWidget.isFoot;
+}
+
+/// Type of a control that is drawn at [size]. In the Studio family a finger
+/// finds every control of a row in the type of the editors beside it.
+double controlLetters(BuildContext context, a.ArcaneTheme theme, double size) {
+  if (!isStudio(theme) || !coarsePointer(context)) return size;
+  return switch (QuietLine.of(context)?.isFoot) {
+    null => math.max(fingerLetters, size),
+    true => size,
+    false => math.max(theme.bodySize, size),
+  };
+}
+
+const double fingerLetters = 16;
 
 /// Whether a small control keeps a finger sized target around its paint. A
 /// mouse finds it at the size it is painted, and the Studio family paints the

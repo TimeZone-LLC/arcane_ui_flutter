@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsRole;
 
 import 'package:arcane_ui_flutter/src/control_feedback.dart';
@@ -5,6 +6,7 @@ import 'package:arcane_ui_flutter/src/dialog_face.dart';
 import 'package:arcane_ui_flutter/src/look.dart';
 import 'package:arcane_ui_flutter/src/month.dart';
 import 'package:arcane_ui_flutter/src/paper.dart';
+import 'package:arcane_ui_flutter/src/studio.dart' show isStudio;
 import 'package:arcane_ui_flutter/src/window_insets.dart';
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:flutter/material.dart';
@@ -18,6 +20,33 @@ Curve motionCurve(a.Easing easing) => switch (easing) {
   a.Easing.easeOut => Curves.easeOut,
   a.Easing.easeInOut => Curves.easeInOut,
 };
+
+/// Lets what opens over a page of the Studio family appear, as the web does.
+/// It takes the focus and a press from the first frame on.
+class Appearing extends StatelessWidget {
+  const Appearing({required this.child, super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final a.ArcaneTheme theme = NativeLook.from(context).theme;
+    if (!isStudio(theme)) return child;
+    final a.MotionTiming timing = MediaQuery.disableAnimationsOf(context)
+        ? a.MotionTiming.none
+        : theme.transitions.slow;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(
+        begin: timing.duration == Duration.zero ? 1 : 0,
+        end: 1,
+      ),
+      duration: timing.duration,
+      curve: motionCurve(timing.easing),
+      builder: (BuildContext context, double seen, Widget? child) =>
+          Opacity(opacity: seen, alwaysIncludeSemantics: true, child: child),
+      child: child,
+    );
+  }
+}
 
 class NativePanel extends StatefulWidget {
   final a.Panel panel;
@@ -172,7 +201,7 @@ class _PanelState extends State<NativePanel> {
                       : Colors.transparent,
                   dismissible: panel.barrierDismissible,
                   onDismiss: () => panel.onClose?.call(),
-                  semanticsLabel: 'Close',
+                  semanticsLabel: panel.closeLabel,
                 ),
               SafeArea(
                 minimum: WindowInsets.of(context).obscured,
@@ -184,11 +213,15 @@ class _PanelState extends State<NativePanel> {
                     a.PanelPlacement.right => Alignment.centerRight,
                     a.PanelPlacement.top => Alignment.topCenter,
                     a.PanelPlacement.bottom => Alignment.bottomCenter,
-                    _ => Alignment.center,
+                    a.PanelPlacement.center =>
+                      panel.nearTop ? Alignment.topCenter : Alignment.center,
                   },
                   child: Padding(
-                    padding: panel.placement == a.PanelPlacement.center
-                        ? EdgeInsets.symmetric(
+                    padding:
+                        panel.placement != a.PanelPlacement.center ||
+                            fills(context)
+                        ? EdgeInsets.zero
+                        : EdgeInsets.symmetric(
                             vertical: margin,
                             horizontal: fingerMonth(context)
                                 ? monthMargin(
@@ -197,8 +230,7 @@ class _PanelState extends State<NativePanel> {
                                     margin,
                                   )
                                 : margin,
-                          )
-                        : EdgeInsets.zero,
+                          ).copyWith(top: panel.nearTop ? top(context) : null),
                     child: LayoutBuilder(
                       builder: (context, bounds) {
                         final size = MediaQuery.sizeOf(context);
@@ -207,6 +239,12 @@ class _PanelState extends State<NativePanel> {
                           height: size.height,
                         );
                         final rem = MediaQuery.textScalerOf(context).scale(16);
+                        if (fills(context)) {
+                          return SizedBox.fromSize(
+                            size: bounds.biggest,
+                            child: _enter(panel.placement, amount, child!),
+                          );
+                        }
                         final width =
                             panel.width?.resolve(
                               bounds.maxWidth,
@@ -236,6 +274,16 @@ class _PanelState extends State<NativePanel> {
     );
   }
 
+  bool fills(BuildContext context) =>
+      widget.panel.fillsPhone &&
+      MediaQuery.sizeOf(context).width <= a.ArcaneDialog.phoneWidth;
+
+  /// The room above a dialog that stands near the top.
+  double top(BuildContext context) {
+    final (double part, double most) = a.ArcaneDialog.topRoom;
+    return math.min(MediaQuery.sizeOf(context).height * part, most);
+  }
+
   /// The days of a month need more of a phone than other content.
   bool fingerMonth(BuildContext context) =>
       coarsePointer(context) &&
@@ -257,6 +305,14 @@ class _PanelState extends State<NativePanel> {
 
   Paper paper(BuildContext context) {
     final look = NativeLook.from(context);
+    if (fills(context)) {
+      final Paper whole = _paper(context, look);
+      return Paper(fill: whole.fill, ink: whole.ink, padding: whole.padding);
+    }
+    return _paper(context, look);
+  }
+
+  Paper _paper(BuildContext context, NativeLook look) {
     if (palette(look) case final PaletteLook palette) {
       return look.paper(palette.paper);
     }

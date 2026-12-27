@@ -26,6 +26,9 @@ bool hitTestStack(
   final RenderObject? target = finder.findStack(root, at);
   if (target == null) return false;
   RenderStyledBox.hitsForeign = target is! RenderStyledBox;
+  RenderStyledBox.hitsText = result.path.any(
+    (HitTestEntry entry) => entry.target is RenderEditable,
+  );
   RenderObject? node = target;
   while (node != null) {
     if (node == root) {
@@ -257,4 +260,10 @@ MouseCursor cursorOf(RenderStyledBox box) => switch (box.look.text.cursor) {
   a.BoxCursor.grabbing => SystemMouseCursors.grabbing,
   a.BoxCursor.notAllowed => SystemMouseCursors.forbidden,
   a.BoxCursor.zoomIn => SystemMouseCursors.zoomIn,
+  a.BoxCursor.move => SystemMouseCursors.move,
+  a.BoxCursor.crosshair => SystemMouseCursors.precise,
+  a.BoxCursor.resizeColumn => SystemMouseCursors.resizeColumn,
+  a.BoxCursor.resizeRow => SystemMouseCursors.resizeRow,
+  a.BoxCursor.resizeFalling => SystemMouseCursors.resizeUpLeftDownRight,
+  a.BoxCursor.resizeRising => SystemMouseCursors.resizeUpRightDownLeft,
 };

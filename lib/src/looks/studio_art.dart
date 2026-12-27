@@ -298,6 +298,7 @@ class _StudioSwitchState extends State<StudioSwitch> {
   );
 
   Widget _side(SegmentFace f, bool state, Set<WidgetState> states) {
+    final double letters = controlLetters(context, f.theme, f.fontSize);
     final bool chosen = _toggle.value == state;
     // Beside the halves, the press turns the switch over.
     final bool lit =
@@ -330,8 +331,8 @@ class _StudioSwitchState extends State<StudioSwitch> {
             fontFamily: f.font,
             fontFamilyFallback: faceFallback(f.font),
             leadingDistribution: faceLeading(f.font),
-            fontSize: f.fontSize,
-            height: 16 / f.fontSize,
+            fontSize: letters,
+            height: (letters > f.fontSize ? 20 : 16) / letters,
             fontWeight: FontWeight.values[f.weight(chosen) ~/ 100 - 1],
           ),
         ),

@@ -7,6 +7,7 @@ import 'package:arcane_ui_flutter/src/styled_layout.dart';
 import 'package:arcane_ui_flutter/src/styled_lines.dart';
 import 'package:arcane_ui_flutter/src/styled_look.dart';
 import 'package:arcane_ui_flutter/src/styled_node.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 
@@ -307,16 +308,20 @@ class TextPiece {
 
   ui.Paragraph? _painted;
   ui.Color? _color;
+  List<ui.Shadow> _shadows = const <ui.Shadow>[];
 
-  ui.Paragraph painted(ui.Color color) {
-    if (_painted case final ui.Paragraph ready when _color == color) {
+  ui.Paragraph painted(ui.Color color, {required List<ui.Shadow> shadows}) {
+    if (_painted case final ui.Paragraph ready
+        when _color == color && listEquals(_shadows, shadows)) {
       return ready;
     }
     _color = color;
+    _shadows = shadows;
     return _painted = bit.look.face.paragraph(
       bit.text.substring(from, seen) + ending,
       color,
       wordSpacing: stretch,
+      shadows: shadows,
     );
   }
 

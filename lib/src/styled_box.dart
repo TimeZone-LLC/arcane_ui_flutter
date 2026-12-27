@@ -1,9 +1,11 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/control_feedback.dart';
-import 'package:arcane_ui_flutter/src/look.dart' show coarsePointer;
+import 'package:arcane_ui_flutter/src/look.dart' show QuietLine, coarsePointer;
 import 'package:arcane_ui_flutter/src/styled_focus.dart';
 import 'package:arcane_ui_flutter/src/styled_look.dart';
+import 'package:arcane_ui_flutter/src/styled_menu.dart';
 import 'package:arcane_ui_flutter/src/styled_node.dart';
+import 'package:arcane_ui_flutter/src/styled_wheel.dart';
 import 'package:arcane_ui_flutter/src/styled_page.dart';
 import 'package:arcane_ui_flutter/src/styled_scroll.dart';
 import 'package:arcane_ui_flutter/src/styled_speech.dart';
@@ -114,6 +116,7 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
   _Folds? _folds;
   final TitleTip _tip = TitleTip();
   final BoxPointer _pointer = BoxPointer();
+  final BoxAsk _ask = BoxAsk();
 
   // Details
 
@@ -176,6 +179,17 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
     if (box.onKey?.call(pressOf(event)) ?? false) {
       return KeyEventResult.handled;
     }
+    if (_menuOf(box) case final a.ValueChanged<a.PointerSpot> onMenu) {
+      final a.PointerSpot? spot = menuSpotOf(
+        event,
+        _render!,
+        Directionality.of(context),
+      );
+      if (spot != null) {
+        onMenu(spot);
+        return KeyEventResult.handled;
+      }
+    }
     if (!node.hasPrimaryFocus || event is! KeyDownEvent) {
       return KeyEventResult.ignored;
     }
@@ -188,25 +202,66 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
         isEnter && (_isLink || box.tag == a.BoxTag.button || _isSummary) ||
         isSpace && (box.tag == a.BoxTag.button || _isSummary);
     if (!acts || box.disabled) return KeyEventResult.ignored;
-    _act();
+    if (!_isUsedAround(event)) _act();
     return KeyEventResult.handled;
+  }
+
+  /// Whether a box around uses a key that would press this one. As in a
+  /// browser they see it first.
+  bool _isUsedAround(KeyEvent event) {
+    BoxHostState? around = context.findAncestorStateOfType<BoxHostState>();
+    while (around != null) {
+      if (around.box.onKey?.call(pressOf(event)) ?? false) return true;
+      around = around.context.findAncestorStateOfType<BoxHostState>();
+    }
+    return false;
   }
 
   // Taps
 
   bool get _acts =>
       !box.disabled &&
-      (box.onTap != null || _isLink || _isSummary || box.labelFor != null);
+      (box.onTap != null ||
+          box.onHeldTap != null ||
+          _isLink ||
+          _isSummary ||
+          box.labelFor != null);
+
+  static a.ValueChanged<a.PointerSpot>? _menuOf(a.StyledBox box) =>
+      box.disabled ? null : box.onMenu;
+
+  /// Answers a pointer, which can come with keys held.
+  void _tapped() {
+    if (!mounted || box.disabled) return;
+    final a.HeldKeys keys = heldKeys;
+    if (keys.shift || keys.control || keys.meta) {
+      if (box.onHeldTap case final a.ValueChanged<a.HeldKeys> onHeldTap) {
+        onHeldTap(keys);
+        return;
+      }
+      if (_isLink) {
+        followLink(widget.services, _page, widget.history, box.href!);
+        return;
+      }
+    }
+    _act();
+  }
 
   void _act() {
     if (!mounted || box.disabled) return;
     box.onTap?.call();
     if (!mounted) return;
     if (_isSummary) _folds!.state.toggle();
-    if (_isLink) {
+    if (_isLink && box.onTap == null) {
       followLink(widget.services, _page, widget.history, box.href!);
     }
     if (box.labelFor case final String id) _page?.page.press(id);
+  }
+
+  void _onAsk(PointerDownEvent event) {
+    if (_menuOf(box) case final a.ValueChanged<a.PointerSpot> onMenu) {
+      _ask.handle(event, onMenu, _render!);
+    }
   }
 
   void _onTouched() {
@@ -236,6 +291,7 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
 
   void _onPointer(PointerEvent event) {
     final RenderStyledBox render = _render!;
+    WheelTurns.offer(event, render);
     Set<Axis> open = Axis.values.toSet();
     if (event is PointerDownEvent) {
       for (final Axis axis in FingerPans.begin(event, render)) {
@@ -266,12 +322,14 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
     _focus?.box = render;
     render
       ..focusNode = _focus
-      ..onPress = _acts ? _act : null
+      ..onPress = _acts ? _tapped : null
       ..swallowsTaps = box.disabled && box.tag == a.BoxTag.button
       ..followsDrags = box.drag != null && !box.disabled
       ..onHovered = box.onHover != null || box.title != null ? _onHovered : null
       ..onTouched = _focus == null ? null : _onTouched
       ..onPointer = _onPointer
+      ..onWheel = box.disabled ? null : box.onWheel
+      ..onAsk = _menuOf(box) == null ? null : _onAsk
       ..makeScroll = _makeScroll;
     if (box.tag == a.BoxTag.details && _fold == null) {
       render.foldShare = _isOpen ? 1 : 0;
@@ -280,6 +338,27 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
 
   late final VoidCallback _speak = _act;
   late final VoidCallback _speakFocus = () => _focus?.requestFocus();
+
+  List<a.BoxStyle>? _still;
+  a.BoxStyle? _moving;
+  List<a.BoxStyle> _whole = const <a.BoxStyle>[];
+
+  /// The same list for the same look, so that nothing is worked out again.
+  List<a.BoxStyle> _stylesOf(a.StyledBox box) {
+    final a.BoxStyle? moving = box.moving;
+    if (moving == null) return box.styles;
+    if (!identical(_still, box.styles) || _moving != moving) {
+      _still = box.styles;
+      _moving = moving;
+      _whole = <a.BoxStyle>[
+        ...box.styles,
+        moving.on.isEmpty
+            ? moving
+            : a.layersOf(<a.BoxStyle>[moving]).first.style,
+      ];
+    }
+    return _whole;
+  }
 
   static final Expando<bool> _asking = Expando<bool>('focus');
 
@@ -309,6 +388,7 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
   void dispose() {
     _tip.hide();
     _pointer.dispose();
+    _ask.dispose();
     _fold?.dispose();
     _focus?.dispose();
     _held?.dispose();
@@ -330,6 +410,7 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
         canFocus ||
         box.onFocus != null ||
         box.onKey != null ||
+        box.onMenu != null ||
         box.groups.isNotEmpty ||
         _asksFocus(box.styles);
     if (_usesFocus && _focus == null) {
@@ -345,7 +426,7 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
       wire: _wire,
       setup: BoxSetup(
         tag: box.tag,
-        styles: box.styles,
+        styles: _stylesOf(box),
         groups: box.groups,
         id: box.id,
         states: <a.BoxState>{
@@ -361,6 +442,7 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
         rowSpan: box.rowSpan,
         number: box.number,
         inert: box.inert,
+        tabPasses: box.tabPasses,
         speech: BoxSpeech(
           words: words,
           link: _isLink ? box.href : null,
@@ -388,6 +470,14 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
       );
     }
     if (isDetails) part = _Folds(this, isOpen: _isOpen, child: part);
+    if (box.tag == a.BoxTag.footer) {
+      part = QuietLine(isFoot: true, child: part);
+    } else if (box.semantics.role case a.BoxRole.alert || a.BoxRole.status) {
+      part = QuietLine(
+        isFoot: QuietLine.of(context)?.isFoot ?? false,
+        child: part,
+      );
+    }
     return isInside ? part : InsideStyled(child: part);
   }
 }

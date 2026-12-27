@@ -52,8 +52,10 @@ class _FieldHostState extends State<FieldHost>
   a.StyledField get field => widget.field;
 
   late final _FieldText _text = _FieldText(text: field.value);
+  late final a.TypedText _typed = a.TypedText(field.value);
   late final BoxFocusNode _focus = BoxFocusNode()
     ..onKeyEvent = _onKey
+    ..markText = _markText
     ..addListener(_focusChanged);
   late final _FieldGestures _gestures = _FieldGestures(this);
   RenderStyledBox? _render;
@@ -79,7 +81,20 @@ class _FieldHostState extends State<FieldHost>
       _hadFocus = has;
       if (!has) _showsHandles = false;
     });
+    if (!has) _typed.settle();
     field.onFocus?.call(has);
+  }
+
+  void _onChanged(String text) {
+    final a.ValueChanged<String>? hear = field.onChanged;
+    if (hear == null) return;
+    _typed.typed(text);
+    hear(text);
+  }
+
+  void _onSubmitted(String text) {
+    _typed.settle();
+    field.onSubmitted?.call(text);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -95,7 +110,7 @@ class _FieldHostState extends State<FieldHost>
         _text.value.isComposingRangeValid) {
       return KeyEventResult.ignored;
     }
-    field.onSubmitted!(_text.text);
+    _onSubmitted(_text.text);
     return KeyEventResult.handled;
   }
 
@@ -111,13 +126,18 @@ class _FieldHostState extends State<FieldHost>
     }
   }
 
+  void _markText() => _text.selection = TextSelection(
+    baseOffset: 0,
+    extentOffset: _text.text.length,
+  );
+
   void _pointed(bool on) {
     if (mounted) setState(() => _isPointed = on);
   }
 
   void _clear() {
     _text.clear();
-    field.onChanged?.call('');
+    _onChanged('');
     _focus.requestFocus();
   }
 
@@ -141,7 +161,7 @@ class _FieldHostState extends State<FieldHost>
   void didUpdateWidget(FieldHost oldWidget) {
     super.didUpdateWidget(oldWidget);
     final String? value = field.value;
-    if (value == null || value == _text.text) return;
+    if (value == null || !_typed.takes(value) || value == _text.text) return;
     final TextSelection before = _text.selection;
     final int end = value.length;
     _text.value = TextEditingValue(
@@ -191,6 +211,25 @@ class _FieldHostState extends State<FieldHost>
     'country-name': AutofillHints.countryName,
   };
 
+  /// Asks the app before the text of a paste by key goes into the field.
+  Widget _asking(a.PasteHandler onPaste, Widget editor) => Actions(
+    actions: <Type, Action<Intent>>{
+      PasteTextIntent: CallbackAction<PasteTextIntent>(
+        onInvoke: (PasteTextIntent intent) async {
+          final ClipboardData? data = await Clipboard.getData(
+            Clipboard.kTextPlain,
+          );
+          final String text = data?.text ?? '';
+          if (mounted && text.isNotEmpty && !onPaste(text)) {
+            await editableTextKey.currentState?.pasteText(intent.cause);
+          }
+          return null;
+        },
+      ),
+    },
+    child: editor,
+  );
+
   Widget _editor(BuildContext context, TextLook look) {
     final a.StyledField field = this.field;
     final Color marked = inkOf(
@@ -219,7 +258,11 @@ class _FieldHostState extends State<FieldHost>
         _ => TextAlign.left,
       },
       textScaler: TextScaler.noScaling,
-      keyboardType: _keyboard(field.type),
+      keyboardType: field.keypad == a.FieldKeypad.letters
+          ? _keyboard(field.type)
+          : TextInputType.numberWithOptions(
+              decimal: field.keypad == a.FieldKeypad.decimal,
+            ),
       textInputAction: field.type == a.TextInputType.search
           ? TextInputAction.search
           : TextInputAction.done,
@@ -227,8 +270,8 @@ class _FieldHostState extends State<FieldHost>
         final String hint => <String>[hint],
         null => null,
       },
-      onChanged: field.onChanged,
-      onSubmitted: field.onSubmitted,
+      onChanged: _onChanged,
+      onSubmitted: _onSubmitted,
       onEditingComplete: () {},
       onSelectionChanged: _onSelected,
       onTapOutside: _page == null ? null : (PointerDownEvent _) {},
@@ -241,8 +284,11 @@ class _FieldHostState extends State<FieldHost>
     );
   }
 
-  static TextStyle _styleOf(TextLook look) =>
-      look.face.painting(look.color, height: fieldLine(look) / look.face.size);
+  static TextStyle _styleOf(TextLook look) => look.face.painting(
+    look.color,
+    height: fieldLine(look) / look.face.size,
+    shadows: look.shadows(look.color),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -291,7 +337,12 @@ class _FieldHostState extends State<FieldHost>
               clearable: field.clearable && !field.disabled && !field.readOnly,
               showsClear: _hadFocus || _isPointed,
               onClear: _clear,
-              builder: _editor,
+              builder: (BuildContext context, TextLook look) =>
+                  switch (field.onPaste) {
+                    final a.PasteHandler onPaste when !field.readOnly =>
+                      _asking(onPaste, _editor(context, look)),
+                    _ => _editor(context, look),
+                  },
             ),
           ),
         ),

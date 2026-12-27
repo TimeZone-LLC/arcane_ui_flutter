@@ -258,6 +258,7 @@ Widget styledButton(
       ? coarsePointer(context)
       : target > kMinInteractiveDimension;
   final height = grown ? math.max(minimum, target) : minimum;
+  final double letters = controlLetters(context, theme, face.size);
   final radius = BorderRadius.circular(face.radius);
   Widget settled(Widget layer) =>
       face.arcane ? PixelAnchor(child: layer) : anchored(theme, layer);
@@ -324,6 +325,7 @@ Widget styledButton(
     // Material's default clip would cut both off at the resting bounds.
     clipBehavior: Clip.none,
     focusNode: focusNode,
+    autofocus: button.autofocus,
     onPressed: action,
     style: FilledButton.styleFrom(
       elevation: 0,
@@ -338,13 +340,16 @@ Widget styledButton(
           : MaterialTapTargetSize.padded,
       visualDensity: VisualDensity.standard,
       minimumSize: Size(
-        button.size.isIcon
-            ? height + reach
-            : narrow
-            ? height
-            : studio && !grown && button.label == null
-            ? 0
-            : math.max(target, face.classic ? face.minWidth : 0),
+        math.max(
+          button.minWidth ?? 0,
+          button.size.isIcon
+              ? height + reach
+              : narrow
+              ? height
+              : studio && !grown && button.label == null
+              ? 0
+              : math.max(target, face.classic ? face.minWidth : 0),
+        ),
         height + inset,
       ),
       padding: EdgeInsets.symmetric(
@@ -368,8 +373,12 @@ Widget styledButton(
         leadingDistribution: face.arcane
             ? TextLeadingDistribution.even
             : faceLeading(face.font),
-        fontSize: face.size,
-        height: face.lineHeight / face.size,
+        fontSize: letters,
+        height:
+            (letters > face.size
+                ? math.max(face.lineHeight, letters * 1.25)
+                : face.lineHeight) /
+            letters,
         letterSpacing: face.tracking,
         fontWeight: FontWeight.values[(face.weight ~/ 100 - 1).clamp(0, 8)],
       ),
@@ -779,7 +788,7 @@ Widget _content(
 ) {
   Widget mark(a.ArcaneGlyph glyph) =>
       LucideMark(glyph, size: _markSize(face, glyph));
-  final String? caption = button.loading ? 'Loading…' : button.words;
+  final String? caption = button.caption;
   final a.ArcaneGlyph? icon = button.loading ? null : button.icon;
   final a.Widget? inner = button.child;
   if (caption == null) {

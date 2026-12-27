@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:arcane_ui_flutter/src/control_feedback.dart';
+import 'package:arcane_ui_flutter/src/escape_watch.dart';
 import 'package:arcane_ui_flutter/src/look.dart';
+import 'package:arcane_ui_flutter/src/panel.dart' show Appearing;
 import 'package:arcane_ui_flutter/src/panel_hits.dart';
 import 'package:arcane_ui_flutter/src/paper.dart';
 import 'package:arcane_ui_flutter/src/window_insets.dart';
@@ -9,6 +11,12 @@ import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+/// The trigger of a popover or a hover card, inside the hint of its button.
+class _HintedTrigger extends a.Widget {
+  final Widget child;
+  const _HintedTrigger(this.child);
+}
 
 class NativeFloating extends StatefulWidget {
   final a.FloatingSurface surface;
@@ -33,6 +41,7 @@ class _FloatingState extends State<NativeFloating> {
   final placed = _Placed();
   final trigger = FocusNode();
   final panel = FocusScopeNode();
+  final EscapeWatch keys = EscapeWatch();
   bool pointerFocus = false;
   void pointerDown(PointerDownEvent event) {
     pointerFocus = true;
@@ -87,11 +96,21 @@ class _FloatingState extends State<NativeFloating> {
   a.FloatingSurface get surface => widget.surface;
   a.ArcaneHoverCard get card => surface.card;
   bool get visible => surface.open && !widget.disabled;
+  bool get expanded => surface.expanded && !widget.disabled;
   @override
   void initState() {
     super.initState();
-    if (visible) portal.show();
+    if (!visible) return;
+    portal.show();
+    listen();
   }
+
+  void listen() => keys.start(context, () {
+    if (!visible || !card.closeOnEscape) return false;
+    escape();
+    // A hint under the pointer goes too, and the key goes on.
+    return !surface.hover;
+  });
 
   @override
   void didUpdateWidget(NativeFloating previous) {
@@ -100,10 +119,15 @@ class _FloatingState extends State<NativeFloating> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (!visible) {
+        if (!surface.hover && panel.hasFocus && trigger.canRequestFocus) {
+          trigger.requestFocus();
+        }
         portal.hide();
+        keys.end();
         return;
       }
       portal.show();
+      listen();
       if (card.triggerType == a.FloatingTrigger.click) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !visible || panel.context == null) return;
@@ -120,6 +144,7 @@ class _FloatingState extends State<NativeFloating> {
 
   @override
   void dispose() {
+    keys.end();
     trigger.dispose();
     panel.dispose();
     super.dispose();
@@ -161,9 +186,12 @@ class _FloatingState extends State<NativeFloating> {
   Widget build(BuildContext context) {
     final source = surface.trigger;
     final bool navigation = source is a.NavigationAction;
-    final child = source is a.Button
+    final bool hinted = source is _HintedTrigger;
+    Widget child = hinted
+        ? source.child
+        : source is a.Button
         ? MenuOpen(
-            open: visible && !surface.hover,
+            open: expanded && !surface.hover,
             child: widget.button(source, trigger),
           )
         : Focus(
@@ -176,6 +204,9 @@ class _FloatingState extends State<NativeFloating> {
               child: widget.render(source),
             ),
           );
+    if (surface.triggerHint case final String hint) {
+      child = widget.render(surface.hinted(_HintedTrigger(child), hint));
+    }
     final look = NativeLook.of(widget.theme);
     final a.Widget content = switch (surface.content) {
       final a.Collection stack when stack.fillWidth => a.Collection(
@@ -202,9 +233,10 @@ class _FloatingState extends State<NativeFloating> {
         canRequestFocus: false,
         skipTraversal: true,
         onFocusChange: (focused) {
-          if (!widget.disabled && (!focused || !pointerFocus)) {
-            surface.focus(focused);
-          }
+          if (widget.disabled) return;
+          // A popover that a mouse has closed gives the focus back as well.
+          final bool shows = !pointerFocus && (!hinted || keyboardInUse);
+          if (!focused || shows) surface.focus(focused);
         },
         child: OverlayPortal.overlayChildLayoutBuilder(
           controller: portal,
@@ -231,32 +263,34 @@ class _FloatingState extends State<NativeFloating> {
                 tail == null ? 0 : look.tailGap,
                 placed,
               ),
-              child: IgnorePointer(
-                ignoring: surface.tooltip,
-                child: PanelHits(
-                  controlsOnly: surface.passThrough,
-                  child: region(
-                    FocusScope(
-                      node: panel,
-                      canRequestFocus: !surface.tooltip,
-                      child: CustomPaint(
-                        foregroundPainter: tail,
-                        child: PaperSurface(
-                          paper: paper.withPadding(EdgeInsets.zero),
-                          style: plain ? look.tooltip : null,
-                          child: SingleChildScrollView(
-                            padding: paper.padding,
-                            child: plain
-                                ? Text(
-                                    card.textContent ?? '',
-                                    textAlign: TextAlign.center,
-                                  )
-                                : widget.render(content),
+              child: Appearing(
+                child: IgnorePointer(
+                  ignoring: surface.tooltip,
+                  child: PanelHits(
+                    controlsOnly: surface.passThrough,
+                    child: region(
+                      FocusScope(
+                        node: panel,
+                        canRequestFocus: !surface.tooltip,
+                        child: CustomPaint(
+                          foregroundPainter: tail,
+                          child: PaperSurface(
+                            paper: paper.withPadding(EdgeInsets.zero),
+                            style: plain ? look.tooltip : null,
+                            child: SingleChildScrollView(
+                              padding: paper.padding,
+                              child: plain
+                                  ? Text(
+                                      card.textContent ?? '',
+                                      textAlign: TextAlign.center,
+                                    )
+                                  : widget.render(content),
+                            ),
                           ),
                         ),
                       ),
+                      popup: true,
                     ),
-                    popup: true,
                   ),
                 ),
               ),
@@ -265,14 +299,14 @@ class _FloatingState extends State<NativeFloating> {
           child: region(
             Semantics(
               tooltip: surface.tooltip && !navigation ? card.textContent : null,
-              expanded: surface.hover ? null : visible,
+              expanded: surface.hover ? null : expanded,
               child: touchable(child, held: navigation),
             ),
           ),
         ),
       ),
     );
-    return navigation || source is a.Button && source.fullWidth
+    return navigation || hinted || source is a.Button && source.fullWidth
         ? host
         : LabelWidth(child: host);
   }

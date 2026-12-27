@@ -70,7 +70,8 @@ class StudioLook extends NativeLook {
   MenuLook menu({bool bar = false, bool contextual = false}) => _rows();
 
   @override
-  MenuLook get options => _rows(
+  MenuLook options({bool touch = false}) => _rows(
+    letters: touch ? fingerLetters : null,
     picked: BoxDecoration(
       color: Color(p.accentContainer),
       borderRadius: _inner,
@@ -79,10 +80,14 @@ class StudioLook extends NativeLook {
 
   /// The pointer leaves a grey fill. The row that has the keyboard takes the
   /// blue one of the primary action.
-  MenuLook _rows({Decoration? picked}) {
+  MenuLook _rows({Decoration? picked, double? letters}) {
     final double height = theme.controls.heightMd;
     return MenuLook(
-      text: type(fonts.controlOrSans, _skin.denseText, line: _skin.denseLine),
+      text: type(
+        fonts.controlOrSans,
+        letters ?? _skin.denseText,
+        line: math.max(_skin.denseLine, (letters ?? 0) * 1.25),
+      ),
       height: height,
       padding: EdgeInsets.symmetric(
         horizontal: _skin.densePad,

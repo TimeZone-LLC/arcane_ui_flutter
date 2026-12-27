@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:arcane_ui/arcane_ui.dart';
 import 'package:arcane_ui_flutter/src/attachments.dart';
 import 'package:arcane_ui_flutter/src/image_recovery.dart';
+import 'package:arcane_ui_flutter/src/page_files.dart';
 import 'package:flutter/services.dart' as f;
 import 'package:flutter/widgets.dart' as f;
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -169,6 +170,7 @@ PlatformServices nativeServices({Future<bool> Function()? cameraAvailable}) {
     }
   });
   services.register(Operation.pick, (_) => _pick(() => openFile()));
+  registerFiles(services, _attempt);
   services.register(
     Operation.save,
     (file) => _attempt<void>(() async {

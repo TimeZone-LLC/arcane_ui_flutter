@@ -71,7 +71,7 @@ class NeubrutalismLook extends NativeLook {
   MenuLook menu({bool bar = false, bool contextual = false}) => _rows(bar: bar);
 
   @override
-  MenuLook get options => _rows(markSize: 16);
+  MenuLook options({bool touch = false}) => _rows(markSize: 16);
 
   MenuLook _rows({bool bar = false, double markSize = 14}) => MenuLook(
     text: type(fonts.controlOrSans, 15, line: 22, weight: 700),

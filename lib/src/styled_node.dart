@@ -94,12 +94,15 @@ class BoxSetup {
     this.content,
     this.isField = false,
     this.inert = false,
+    this.tabPasses = false,
     this.speech = const BoxSpeech(),
     this.surroundings,
     this.isPage = false,
     this.focusLook,
     this.bars,
     this.selection,
+    this.floats = false,
+    this.keepsFocus = false,
   });
   final a.BoxTag tag;
 
@@ -117,7 +120,7 @@ class BoxSetup {
 
   /// Whether its only child is a line of text to fill in.
   final bool isField;
-  final bool inert;
+  final bool inert, tabPasses;
   final BoxSpeech speech;
 
   /// Set on the outermost box only.
@@ -132,6 +135,12 @@ class BoxSetup {
 
   /// The colors of the selected text on a page.
   final a.BoxStyle? selection;
+
+  /// Whether the box lies over the whole page, whatever it sits in.
+  final bool floats;
+
+  /// Whether a press in the box leaves the focus where it is.
+  final bool keepsFocus;
 }
 
 /// Whether [when] is about a box that has the focus, not about one without it.
@@ -295,7 +304,11 @@ class RenderStyledBox extends RenderBox
   static final Set<RenderStyledBox> _askers = <RenderStyledBox>{};
   List<String> _listed = const <String>[];
 
+  /// The boxes on screen that lie over their page.
+  static final Set<RenderStyledBox> floating = <RenderStyledBox>{};
+
   void _listParts() {
+    attached && _setup.floats ? floating.add(this) : floating.remove(this);
     if (!identical(_listed, _setup.groups) || !attached) {
       for (final String name in _listed) {
         _named[name]?.remove(this);
@@ -546,10 +559,12 @@ class RenderStyledBox extends RenderBox
     for (final a.BoxLayer layer in layers) {
       if (layer.when == null || _holds(layer.when!, around)) {
         final a.WhiteSpace? before = result?.whiteSpace;
-        result = result == null ? layer.style : result.under(layer.style);
+        // Boxes run from left to right here on every page.
+        final a.BoxStyle style = layer.style.facing(rightToLeft: false);
+        result = result == null ? style : result.under(style);
         if (before != null &&
-            layer.style.whiteSpace == null &&
-            layer.style.lineFilling != null) {
+            style.whiteSpace == null &&
+            style.lineFilling != null) {
           result = result.under(a.BoxStyle(whiteSpace: wrapping(before)));
         }
       }
@@ -1566,6 +1581,12 @@ class RenderStyledBox extends RenderBox
   /// Sees every pointer that goes down on the box or something in it.
   ValueChanged<PointerEvent>? onPointer;
 
+  /// Hears the wheel over the box or something in it.
+  a.WheelHandler? onWheel;
+
+  /// Sees each press that may ask for a menu, whatever its button.
+  ValueChanged<PointerDownEvent>? onAsk;
+
   /// Takes a tap without an effect, as a disabled button does.
   bool swallowsTaps = false;
 
@@ -1586,7 +1607,10 @@ class RenderStyledBox extends RenderBox
   void handleEvent(PointerEvent event, BoxHitTestEntry entry) {
     switch (event) {
       case PointerDownEvent():
-        if (event.buttons != kPrimaryButton) return;
+        if (event.buttons != kPrimaryButton) {
+          onAsk?.call(event);
+          return;
+        }
         BoxPointer.last = BoxPointer.rawOf(event);
         onTouched?.call();
         if (!isIn(a.BoxState.disabled) || !swallowsTaps) {
@@ -1607,6 +1631,7 @@ class RenderStyledBox extends RenderBox
         setState(a.BoxState.pressed, on: false);
       case _:
     }
+    if (event is PointerDownEvent) onAsk?.call(event);
     onPointer?.call(event);
   }
 
@@ -1616,6 +1641,9 @@ class RenderStyledBox extends RenderBox
 
   /// Whether the last pointer met a widget of another kind in the boxes.
   static bool hitsForeign = false;
+
+  /// Whether it met a text that the reader can edit.
+  static bool hitsText = false;
 
   /// Whether the pointer was last over text of the box.
   bool isOverText = false;

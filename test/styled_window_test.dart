@@ -118,16 +118,29 @@ void main() {
     await pumpBoxes(tester, <a.Widget>[
       Peek((a.PageWindow found) => window = found),
       const a.StyledBox(
-        id: 'button',
-        tag: a.BoxTag.button,
-        children: <a.Widget>[a.TextRun('Press')],
+        id: 'box',
+        children: <a.Widget>[
+          a.StyledBox(
+            id: 'button',
+            tag: a.BoxTag.button,
+            children: <a.Widget>[a.TextRun('Press')],
+          ),
+          a.StyledField(id: 'field'),
+        ],
       ),
       const a.StyledBox(id: 'words', children: <a.Widget>[a.TextRun('Words')]),
     ]);
+    bool holds(String id) => window.holdsFocus(id);
     expect(window.hasFocus, isFalse);
+    expect(holds('box'), isFalse);
+    window.focus('field');
+    await tester.pump();
+    expect((holds('field'), holds('box')), (true, true));
     window.focus('button');
     await tester.pump();
     expect(window.hasFocus, isTrue);
+    expect((holds('button'), holds('box')), (true, true));
+    expect((holds('words'), holds('nowhere')), (false, false));
     await tester.tapAt(areaOf(tester, 'words').centerLeft);
     await tester.pump(const Duration(milliseconds: 400));
     expect(window.hasFocus, isFalse);

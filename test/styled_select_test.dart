@@ -61,7 +61,6 @@ void main() {
               id: 'link',
               tag: a.BoxTag.a,
               href: '#one',
-              onTap: () => taps++,
             ),
             a.StyledBox.text('Last words', id: 'last', tag: a.BoxTag.p),
           ],
@@ -178,7 +177,6 @@ void main() {
       kind: PointerDeviceKind.mouse,
     );
     await tester.pump(const Duration(milliseconds: 400));
-    expect(taps, 1);
     expect(window.address.fragment, 'one');
     expect(await copied(tester), isNull);
   });

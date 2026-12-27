@@ -24,6 +24,24 @@ bool _hasFocus(WidgetTester tester) => tester
     .focusNode
     .hasFocus;
 
+/// Takes digits and nothing else.
+class _Digits extends a.StatefulWidget {
+  const _Digits();
+  @override
+  a.State<_Digits> createState() => _DigitsState();
+}
+
+class _DigitsState extends a.State<_Digits> {
+  String _text = '12';
+  @override
+  a.Widget build(a.BuildContext context) => a.StyledField(
+    id: 'field',
+    value: _text,
+    onChanged: (String next) =>
+        setState(() => _text = next.replaceAll(RegExp('[^0-9]'), '')),
+  );
+}
+
 void main() {
   setUpAll(loadThemeFonts);
 
@@ -159,6 +177,48 @@ void main() {
       expect(notes.last, 'sent Ada');
     });
 
+    testWidgets('keeps what is typed over an older text of the app', (
+      WidgetTester tester,
+    ) async {
+      Future<void> show(String text) => pumpBoxes(tester, <a.Widget>[
+        a.StyledField(id: 'field', value: text, onChanged: (String _) {}),
+      ]);
+      await show('a');
+      await tester.enterText(find.byType(EditableText), 'ab');
+      await tester.enterText(find.byType(EditableText), 'abc');
+      await show('a');
+      expect(_shown(tester), 'abc');
+      await show('ab');
+      expect(_shown(tester), 'abc');
+      await show('Undone');
+      expect(_shown(tester), 'Undone');
+    });
+
+    testWidgets('shows what the app makes of a text', (
+      WidgetTester tester,
+    ) async {
+      await pumpBoxes(tester, const <a.Widget>[_Digits()]);
+      await tester.enterText(find.byType(EditableText), '123x');
+      await tester.pump();
+      expect(_shown(tester), '123');
+    });
+
+    testWidgets('drops a text that the app refuses once it is left', (
+      WidgetTester tester,
+    ) async {
+      Future<void> show() => pumpBoxes(tester, <a.Widget>[
+        a.StyledField(id: 'field', value: '12', onChanged: (String _) {}),
+      ]);
+      await show();
+      await tester.enterText(find.byType(EditableText), '12x');
+      await show();
+      expect(_shown(tester), '12x');
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pump();
+      await show();
+      expect(_shown(tester), '12');
+    });
+
     testWidgets('shows the text it is given', (WidgetTester tester) async {
       await pumpBoxes(tester, <a.Widget>[field(value: 'one')]);
       expect(_shown(tester), 'one');
@@ -246,6 +306,64 @@ void main() {
         tester.widget<EditableText>(find.byType(EditableText)).obscureText,
         isTrue,
       );
+    });
+  });
+
+  group('Up and Down on a page with words to select', () {
+    /// Presses both keys in the field in the middle of [page].
+    Future<(int, int)> press(WidgetTester tester, a.Widget page) async {
+      await pumpBoxes(tester, <a.Widget>[
+        const a.TextRun('Words to select'),
+        page,
+      ]);
+      final EditableTextState editor = tester.state<EditableTextState>(
+        find.byType(EditableText),
+      );
+      editor.widget.focusNode.requestFocus();
+      await tester.pump();
+      editor.userUpdateTextEditingValue(
+        editor.textEditingValue.copyWith(
+          selection: const TextSelection.collapsed(offset: 1),
+        ),
+        SelectionChangedCause.keyboard,
+      );
+      await tester.pump();
+      int caret() => editor.textEditingValue.selection.extentOffset;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final int below = caret();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      return (below, caret());
+    }
+
+    testWidgets('go to the ends of a line', (WidgetTester tester) async {
+      expect(await press(tester, const a.StyledField(value: 'abc')), (3, 0));
+    });
+
+    testWidgets('go to the lines beside it', (WidgetTester tester) async {
+      final (int below, int above) = await press(
+        tester,
+        a.CaretField(
+          id: 'code',
+          text: 'abc\nabc',
+          multiline: true,
+          onChanged: (a.CaretText _) {},
+        ),
+      );
+      expect((below, above), (5, 1));
+    });
+
+    testWidgets('go through the fields of a theme', (
+      WidgetTester tester,
+    ) async {
+      final (int below, int above) = await press(
+        tester,
+        const a.TextArea(value: 'abc\nabc'),
+      );
+      expect((below, above), (5, 1));
     });
   });
 }

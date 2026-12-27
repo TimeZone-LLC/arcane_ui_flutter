@@ -148,6 +148,10 @@ class FieldSkin {
       height: multiline ? 1.5 : 1.25,
       letterSpacing: 0,
     ),
+    final a.FieldFace f when f.studio && touch => f.textStyle.copyWith(
+      fontSize: fingerLetters,
+      height: math.max(f.lineHeight, 20) / fingerLetters,
+    ),
     final a.FieldFace f => f.textStyle,
   };
 

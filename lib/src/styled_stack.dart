@@ -30,6 +30,7 @@ class StackPlan {
     void collect(RenderStyledBox from) {
       for (final RenderBox child in from.childBoxes) {
         if (child is! RenderStyledBox || child.place == null) continue;
+        if (child.setup.floats) continue;
         if (child.isLayered) found.add(child);
         if (!child.stacks) collect(child);
       }
@@ -52,8 +53,27 @@ class StackPlan {
       <RenderStyledBox>[
         for (final (int layer, int index) in order)
           if (layer >= 0) found[index],
+        if (stack.isRoot) ..._floatingOver(stack),
       ],
     );
+  }
+
+  static List<RenderStyledBox> _floatingOver(RenderStyledBox page) =>
+      <RenderStyledBox>[
+        for (final RenderStyledBox box in RenderStyledBox.floating)
+          if (box.place != null && _rootOf(box) == page) box,
+      ]..sort(
+        (RenderStyledBox a, RenderStyledBox b) => a.order.compareTo(b.order),
+      );
+
+  static RenderStyledBox _rootOf(RenderStyledBox box) {
+    RenderStyledBox root = box;
+    while (!root.isRoot) {
+      final RenderStyledBox? around = root.enclosing;
+      if (around == null) break;
+      root = around;
+    }
+    return root;
   }
 
   static int _layerOf(RenderStyledBox box) => box.look.style.layer ?? 0;
@@ -764,7 +784,10 @@ class StackPainter {
         _paintRule(rule, text, look, base, color);
       }
     }
-    final ui.Paragraph shaped = text.painted(color ?? look.color);
+    final ui.Paragraph shaped = text.painted(
+      color ?? look.color,
+      shadows: look.shadows(color ?? look.color),
+    );
     _canvas.drawParagraph(
       shaped,
       base - Offset(look.face.tracking / 2, shaped.alphabeticBaseline),

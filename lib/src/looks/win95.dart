@@ -57,7 +57,7 @@ class Win95Look extends NativeLook {
   }
 
   @override
-  MenuLook get options => _list();
+  MenuLook options({bool touch = false}) => _list();
 
   @override
   MenuLook get commands => _list(

@@ -136,7 +136,10 @@ void main() {
     expect(notes, <String>['950.0 true', '960.0 true', 'end true']);
     notes.clear();
     await press(const <Offset>[Offset(0, 90), Offset(90, 0)]);
-    expect(notes, <String>['end null']);
+    expect(notes, <String>['50.0 false', '140.0 true', 'end true']);
+    notes.clear();
+    await press(const <Offset>[Offset(0, 90), Offset(2, 0)]);
+    expect(notes, <String>['50.0 false', '52.0 false', 'end null']);
   });
 
   testWidgets('a drag along one axis lets the other one go', (
@@ -206,6 +209,97 @@ void main() {
     expect(await after(holds: true, height: 150), 0);
     expect(await after(holds: false, height: 50), 100);
     expect(await after(holds: true, height: 50), 0);
+  });
+
+  group('the wheel over a box', () {
+    double zoom = 0;
+    final List<a.WheelTurn> turns = <a.WheelTurn>[];
+    setUp(() {
+      zoom = 0;
+      turns.clear();
+    });
+
+    Future<ScrollableState> show(
+      WidgetTester tester, {
+      required bool Function(a.WheelTurn turn) uses,
+    }) async {
+      await pumpBoxes(tester, <a.Widget>[
+        a.StyledBox(
+          id: 'map',
+          styles: const <a.BoxStyle>[a.BoxStyle(height: a.Length.px(200))],
+          onWheel: (a.WheelTurn turn) {
+            turns.add(turn);
+            if (!uses(turn)) return false;
+            zoom -= turn.down;
+            return true;
+          },
+          children: <a.Widget>[_block('mark', onTap: () {})],
+        ),
+        _block('rest', height: 2000),
+      ]);
+      return tester.state<ScrollableState>(find.byType(Scrollable).first);
+    }
+
+    Future<void> turn(WidgetTester tester, Offset way) async {
+      final TestPointer mouse = TestPointer(1, PointerDeviceKind.mouse)
+        ..hover(areaOf(tester, 'mark').center);
+      await tester.sendEventToBinding(mouse.scroll(way));
+      await tester.pump();
+    }
+
+    Future<void> pan(
+      WidgetTester tester, {
+      Offset by = Offset.zero,
+      double scale = 1,
+    }) async {
+      final TestGesture fingers = await tester.createGesture(
+        kind: PointerDeviceKind.trackpad,
+      );
+      await fingers.panZoomStart(areaOf(tester, 'mark').center);
+      for (int i = 1; i <= 4; i++) {
+        await fingers.panZoomUpdate(
+          areaOf(tester, 'mark').center,
+          pan: by * (i / 4),
+          scale: 1 + (scale - 1) * i / 4,
+        );
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await fingers.panZoomEnd();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('keeps the page still once it is used', (
+      WidgetTester tester,
+    ) async {
+      final ScrollableState page = await show(tester, uses: (_) => true);
+      await turn(tester, const Offset(0, 60));
+      expect((zoom, page.position.pixels), (-60, 0));
+      final Offset middle = areaOf(tester, 'mark').center;
+      expect((turns.single.x, turns.single.y), (middle.dx, middle.dy));
+      await pan(tester, by: const Offset(0, -80));
+      expect((zoom, page.position.pixels), (-140, 0));
+    });
+
+    testWidgets('scrolls the page where the box has no use for it', (
+      WidgetTester tester,
+    ) async {
+      final ScrollableState page = await show(
+        tester,
+        uses: (a.WheelTurn turn) => turn.keys.control,
+      );
+      await turn(tester, const Offset(0, 60));
+      expect((zoom, page.position.pixels), (0, 60));
+      page.position.jumpTo(0);
+      await tester.pump();
+      await pan(tester, by: const Offset(0, -80));
+      expect(zoom, 0);
+      expect(page.position.pixels, greaterThan(30));
+      page.position.jumpTo(0);
+      await tester.pump();
+      await pan(tester, scale: 2);
+      expect(zoom, closeTo(100 * 0.693, .1), reason: 'a pinch holds Ctrl');
+      expect(page.position.pixels, 0);
+    });
   });
 
   testWidgets('a label presses its button and gives it the focus', (

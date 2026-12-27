@@ -65,6 +65,7 @@ import 'package:arcane_ui_flutter/src/range_slider.dart';
 import 'package:arcane_ui_flutter/src/slider_face.dart';
 import 'package:arcane_ui_flutter/src/slider_frame.dart';
 import 'package:arcane_ui_flutter/src/selectable_text.dart';
+import 'package:arcane_ui_flutter/src/styled_focus.dart' show OneLine;
 import 'package:arcane_ui_flutter/src/styled_widgets.dart';
 import 'package:arcane_ui_flutter/src/screens.dart';
 import 'package:arcane_ui_flutter/src/toast.dart';
@@ -89,6 +90,7 @@ import 'package:flutter/services.dart'
         LengthLimitingTextInputFormatter;
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui/label_face.dart';
+import 'package:arcane_ui/menu_face.dart' show WorkKeyNames;
 import 'package:arcane_ui/meter_face.dart';
 import 'package:arcane_ui/alert_face.dart';
 import 'package:arcane_ui/calendar_face.dart';
@@ -438,7 +440,9 @@ class _PickerField extends h.StatelessWidget {
           ? _primitive(field, host, _context(context, host), context)
           : host.render(field.build(c)),
     );
-    return a.ArcaneFieldScope.forControl(c, field.trigger) == null
+    // A row of settings has no target for its field, as a form has.
+    return a.ArcaneFieldScope.forControl(c, field.trigger) == null ||
+            FieldTarget.of(context) == null
         ? OwnTarget(child: parts)
         : parts;
   }
@@ -483,7 +487,9 @@ class _Node extends h.StatelessWidget {
     }
     if (w is a.InheritedWidget) {
       final scope = _Scope(w, child: host.render(w.child));
-      if (w is a.Theme) return themed(w.data, scope);
+      if (w is a.Theme) {
+        return themed(w.data, scope, _themeAround(context)?.colors.background);
+      }
       return scope;
     }
     if (w is a.PlatformSlot) {
@@ -566,13 +572,26 @@ class _MountedState extends h.State<_Mounted> {
   }
 }
 
-h.Widget themed(a.ArcaneTheme theme, h.Widget child) =>
-    _ThemedSurface(theme, child);
+/// Draws [child] with [theme], on a ground of its own unless [around] has the
+/// same one.
+h.Widget themed(a.ArcaneTheme theme, h.Widget child, int? around) =>
+    _ThemedSurface(theme, child, around);
+
+/// The theme of the page, for one that is for a part of it.
+a.ArcaneTheme? _themeAround(h.BuildContext context) =>
+    switch (h.InheritedModel.inheritFrom<_Scope>(
+      context,
+      aspect: a.Theme,
+    )?.value) {
+      a.Theme(:final a.ArcaneTheme data) => data,
+      _ => null,
+    };
 
 class _ThemedSurface extends h.StatefulWidget {
-  const _ThemedSurface(this.theme, this.child);
+  const _ThemedSurface(this.theme, this.child, this.around);
   final a.ArcaneTheme theme;
   final h.Widget child;
+  final int? around;
 
   @override
   h.State<_ThemedSurface> createState() => _ThemedSurfaceState();
@@ -638,7 +657,9 @@ class _ThemedSurfaceState extends h.State<_ThemedSurface> {
             systemNavigationBarIconBrightness: icons,
           ),
           child: h.ColoredBox(
-            color: background,
+            color: widget.around == p.background
+                ? h.Colors.transparent
+                : background,
             child: h.DefaultTextStyle(
               style: data.textTheme.bodyLarge!.copyWith(
                 color: h.Color(p.ink),
@@ -2074,8 +2095,11 @@ h.Widget _primitive(
   }
   if (w is a.AlertBody) {
     final face = AlertFace.resolve(t, w);
-    if (face != null) return themedAlert(w, face, render);
-    return inlineAlert(w, t, render);
+    return QuietLine(
+      child: face != null
+          ? themedAlert(w, face, render)
+          : inlineAlert(w, t, render),
+    );
   }
   if (w is a.HeldContent) {
     return h.KeyedSubtree(
@@ -2553,11 +2577,19 @@ h.Widget _primitive(
     fieldTrigger: fieldTrigger,
     fieldFocus: fieldFocus,
     resolve: (item) => item.action(c),
+    keyNames: WorkKeyNames.of(c),
     trigger: (button, node, inactive) =>
         renderButton(button, focusNode: node, inactive: inactive),
   );
   if (w is a.ArcaneDropdownMenu) return renderMenu(w);
-  if (w is a.Button) return renderButton(w);
+  if (w is a.Button) {
+    if (w.tooltip case final String tip?) {
+      return render(
+        a.ArcaneTooltip(text: tip, child: a.Button.from(w, tipped: false)),
+      );
+    }
+    return renderButton(w);
+  }
   if (w is a.SliderTrack) {
     final slider = w.slider;
     final scope = a.ArcaneFieldScope.forControl(c, w);
@@ -2756,7 +2788,7 @@ h.Widget _primitive(
   }
   if (w is a.Checkbox) {
     final scope = a.ArcaneFieldScope.forControl(c, w);
-    final change = groupDisabled || scope?.disabled == true
+    final change = groupDisabled || w.disabled || scope?.disabled == true
         ? null
         : w.onChanged;
     final SegmentFace? segments = w is a.ToggleSwitch
@@ -3000,12 +3032,11 @@ h.Widget _primitive(
           child: h.Row(
             children: [
               h.Expanded(
-                child: h.Text(
+                child: OneLine(
                   largeScene
                       ? value.replaceFirst(RegExp(r'^\d+  '), '')
                       : value,
-                  maxLines: 1,
-                  overflow: h.TextOverflow.ellipsis,
+                  title: value,
                   style: selected == null
                       ? skin.placeholder
                       : skin.value(enabled: enabled),
@@ -3131,28 +3162,10 @@ class _InputState extends h.State<_Input> {
     () => widget.focusNode ?? localFocus,
     text: widget.config.value,
   );
-  // An overlay may receive the parent response to an edit one frame later.
-  // Remember just the last unacknowledged draft, coalescing IME events.
-  String? previousDraft;
-  bool editing = false;
+  late final a.TypedText _typing = a.TypedText(widget.config.value ?? '');
 
   void change(String text) {
-    if (!editing && widget.config.value != null) {
-      editing = true;
-      h.WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        editing = false;
-        previousDraft = controller.text == widget.config.value
-            ? null
-            : controller.text;
-        if (previousDraft != null) {
-          // A later, intentional reset to this text must still take effect.
-          h.WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && !editing) previousDraft = null;
-          });
-        }
-      });
-    }
+    _typing.typed(text);
     widget.config.onChanged?.call(text);
   }
 
@@ -3169,16 +3182,16 @@ class _InputState extends h.State<_Input> {
   @override
   void didUpdateWidget(_Input oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final text = widget.config.value;
-    if (text == oldWidget.config.value) return;
-    final olderEdit = editing && previousDraft != null && text == previousDraft;
-    previousDraft = null;
-    if (!olderEdit && text != controller.text) {
-      controller.value = h.TextEditingValue(
-        text: text ?? '',
-        selection: h.TextSelection.collapsed(offset: text?.length ?? 0),
-      );
+    final String text = widget.config.value ?? '';
+    if (text == (oldWidget.config.value ?? '') ||
+        !_typing.takes(text) ||
+        text == controller.text) {
+      return;
     }
+    controller.value = h.TextEditingValue(
+      text: text,
+      selection: h.TextSelection.collapsed(offset: text.length),
+    );
   }
 
   @override
@@ -3354,7 +3367,11 @@ class _InputState extends h.State<_Input> {
       h.Focus(
         canRequestFocus: false,
         skipTraversal: true,
-        onFocusChange: (focus) => focus ? w.onFocus?.call() : w.onBlur?.call(),
+        onFocusChange: (focus) {
+          if (focus) return w.onFocus?.call();
+          _typing.settle();
+          w.onBlur?.call();
+        },
         child: child,
       ),
     );
@@ -3599,7 +3616,7 @@ h.Widget _defaultButton(
   final icon = w.loading ? null : w.icon;
   final h.Widget text = h.Text(
     w.loading
-        ? 'Loading…'
+        ? w.loadingLabel
         : w is a.PageButton
         ? labelAlongLine(context, w.label!)
         : w.label ?? '',
@@ -3623,13 +3640,17 @@ h.Widget _defaultButton(
     builder: (states) => h.FilledButton(
       statesController: states,
       focusNode: focusNode,
+      autofocus: w.autofocus,
       onPressed: action,
       style: h.FilledButton.styleFrom(
         splashFactory: h.NoSplash.splashFactory,
         overlayColor: h.Colors.transparent,
         elevation: 0,
         alignment: row ? h.AlignmentDirectional.centerStart : null,
-        minimumSize: h.Size(t.targetSize, t.controlHeight(w.size)),
+        minimumSize: h.Size(
+          math.max(t.targetSize, w.minWidth ?? 0),
+          t.controlHeight(w.size),
+        ),
         textStyle: h.Theme.of(context).textTheme.labelLarge
             ?.copyWith(fontSize: t.controls.fontSize),
         foregroundBuilder:

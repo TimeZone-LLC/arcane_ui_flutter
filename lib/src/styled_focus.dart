@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/styled_node.dart';
 import 'package:arcane_ui_flutter/src/styled_scroll.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -12,22 +14,51 @@ class BoxFocusNode extends FocusNode {
   RenderStyledBox? box;
   int tabIndex = 0;
 
+  /// Marks the text of a field, for when the page gives it the focus.
+  VoidCallback? markText;
+
   static PointerDownEvent? _taken;
+
+  /// The page gives the focus also to a box that takes none by itself, which
+  /// has it until it leaves.
+  bool _isLent = false;
+  void lend() {
+    _isLent = true;
+    requestFocus();
+    addListener(_takeBack);
+  }
+
+  void _takeBack() {
+    if (hasFocus) return;
+    _isLent = false;
+    removeListener(_takeBack);
+  }
 
   /// The innermost box under a press takes the focus.
   void touch() {
     final PointerDownEvent? event = BoxPointer.last;
     if (event != null && event == _taken) return;
     _taken = event;
-    if (!hasPrimaryFocus) requestFocus();
+    if (!hasPrimaryFocus && !_isKept) requestFocus();
   }
+
+  bool get _isKept {
+    RenderStyledBox? around = box;
+    while (around != null && !around.setup.keepsFocus) {
+      around = around.enclosing;
+    }
+    return around != null;
+  }
+
+  /// Leaves the focus where it is for the rest of a press.
+  static void keep() => _taken = BoxPointer.last;
 
   static bool isTaken(PointerDownEvent event) =>
       BoxPointer.rawOf(event) == _taken;
 
   @override
   bool get canRequestFocus {
-    if (!super.canRequestFocus) return false;
+    if (!_isLent && !super.canRequestFocus) return false;
     final RenderStyledBox? box = this.box;
     return box == null || isReachable(box);
   }
@@ -110,11 +141,23 @@ class PageOrder extends FocusTraversalPolicy
     ];
   }
 
+  static bool _isPassed(FocusNode node) {
+    RenderObject? around = node.context?.findRenderObject();
+    if (node is BoxFocusNode) around = node.box?.parent;
+    while (around != null) {
+      if (around is RenderStyledBox && around.setup.tabPasses) return true;
+      around = around.parent;
+    }
+    return false;
+  }
+
   @override
   Iterable<FocusNode> sortDescendants(
     Iterable<FocusNode> descendants,
     FocusNode currentNode,
-  ) => sorted(descendants);
+  ) => sorted(
+    descendants.where((node) => node == currentNode || !_isPassed(node)),
+  );
 }
 
 /// A key as the widgets of the core see it.
@@ -127,12 +170,45 @@ a.KeyPress pressOf(KeyEvent event) {
     character: character != null && character.runes.length == 1
         ? character
         : null,
+    place: _placeOf(event),
     shift: keyboard.isShiftPressed,
     control: keyboard.isControlPressed,
     alt: keyboard.isAltPressed,
     meta: keyboard.isMetaPressed,
+    apple: isAppleKeyboard,
+    typing: isTyping,
   );
 }
+
+bool get isAppleKeyboard => switch (defaultTargetPlatform) {
+  TargetPlatform.macOS || TargetPlatform.iOS => true,
+  _ => false,
+};
+
+/// Whether the focus is in a field that takes text.
+bool get isTyping {
+  final BuildContext? focused = FocusManager.instance.primaryFocus?.context;
+  return focused?.widget is EditableText ||
+      focused?.findAncestorStateOfType<EditableTextState>() != null;
+}
+
+/// See [a.KeyPress.place]. The keyboard numbers its letters, digits and
+/// function keys in a row.
+String? _placeOf(KeyEvent event) {
+  final int key = event.physicalKey.usbHidUsage - 0x00070000;
+  return switch (key) {
+    >= 0x04 && <= 0x1d => String.fromCharCode(0x61 + key - 0x04),
+    >= 0x1e && <= 0x27 => '${(key - 0x1d) % 10}',
+    >= 0x3a && <= 0x45 => 'f${key - 0x39}',
+    _ => _named[event.logicalKey],
+  };
+}
+
+final Map<LogicalKeyboardKey, String> _named = <LogicalKeyboardKey, String>{
+  LogicalKeyboardKey.delete: 'delete',
+  LogicalKeyboardKey.backspace: 'backspace',
+  LogicalKeyboardKey.insert: 'insert',
+};
 
 final Map<LogicalKeyboardKey, a.BoxKey> _keys = <LogicalKeyboardKey, a.BoxKey>{
   LogicalKeyboardKey.arrowUp: a.BoxKey.arrowUp,
@@ -148,7 +224,22 @@ final Map<LogicalKeyboardKey, a.BoxKey> _keys = <LogicalKeyboardKey, a.BoxKey>{
   LogicalKeyboardKey.space: a.BoxKey.space,
   LogicalKeyboardKey.escape: a.BoxKey.escape,
   LogicalKeyboardKey.tab: a.BoxKey.tab,
+  LogicalKeyboardKey.delete: a.BoxKey.delete,
+  LogicalKeyboardKey.backspace: a.BoxKey.backspace,
+  LogicalKeyboardKey.f2: a.BoxKey.f2,
+  LogicalKeyboardKey.contextMenu: a.BoxKey.contextMenu,
 };
+
+/// The keys that change what a tap does.
+a.HeldKeys get heldKeys {
+  final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+  return a.HeldKeys(
+    shift: keyboard.isShiftPressed,
+    control: keyboard.isControlPressed,
+    alt: keyboard.isAltPressed,
+    meta: keyboard.isMetaPressed,
+  );
+}
 
 /// Follows presses outside of a box and drags that start on it.
 class BoxPointer {
@@ -284,6 +375,7 @@ class _DragRecognizer extends OneSequenceGestureRecognizer {
     event.position.dy,
     at: event.timeStamp,
     drags: _drags,
+    touch: FingerPans.isFinger(event),
   );
 
   @override
@@ -319,13 +411,9 @@ class _DragRecognizer extends OneSequenceGestureRecognizer {
             }
           }
         }
-        if (!_drags && !_keeps(event)) {
-          _finish(null);
-          return;
-        }
         drag.onMove?.call(_spot(event));
       case PointerUpEvent():
-        _finish(_spot(event));
+        _finish(_drags || _keeps(event) ? _spot(event) : null);
       case PointerCancelEvent():
         _finish(null);
       case _:
@@ -454,6 +542,83 @@ class TitleTip {
       ..dispose();
     _entry = null;
   }
+}
+
+/// Shows its [title] next to a mouse that rests on it, until the mouse presses.
+class TitledRegion extends StatefulWidget {
+  const TitledRegion({
+    required this.title,
+    required this.child,
+    this.onlyCut = false,
+    super.key,
+  });
+  final String title;
+  final Widget child;
+
+  /// Leaves the title away while the text inside has all its words.
+  final bool onlyCut;
+
+  @override
+  State<TitledRegion> createState() => _TitledRegionState();
+}
+
+class _TitledRegionState extends State<TitledRegion> {
+  final TitleTip _tip = TitleTip();
+
+  @override
+  void dispose() {
+    _tip.hide();
+    super.dispose();
+  }
+
+  static bool _isCut(RenderObject part) {
+    if (part is RenderParagraph) return part.didExceedMaxLines;
+    bool cut = false;
+    part.visitChildren((RenderObject child) => cut = cut || _isCut(child));
+    return cut;
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) {
+      if (widget.onlyCut && !_isCut(context.findRenderObject()!)) return;
+      _tip.show(context, widget.title);
+    },
+    onExit: (_) => _tip.hide(),
+    child: Listener(onPointerDown: (_) => _tip.hide(), child: widget.child),
+  );
+}
+
+/// One line that ends in an ellipsis where the room does. The whole [text], or
+/// [title] in its place, stands next to a mouse that rests on a cut line.
+class OneLine extends StatelessWidget {
+  const OneLine(
+    this.text, {
+    this.title,
+    this.style,
+    this.textAlign,
+    this.textDirection,
+    super.key,
+  });
+  final String text;
+  final String? title;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  final TextDirection? textDirection;
+
+  @override
+  Widget build(BuildContext context) => TitledRegion(
+    title: title ?? text,
+    onlyCut: true,
+    child: Text(
+      text,
+      style: style,
+      textAlign: textAlign,
+      textDirection: textDirection,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
 }
 
 class _TipPlace extends SingleChildLayoutDelegate {

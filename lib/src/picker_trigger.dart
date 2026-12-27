@@ -11,6 +11,7 @@ import 'package:arcane_ui_flutter/src/look.dart';
 import 'package:arcane_ui_flutter/src/looks/comic_art.dart';
 import 'package:arcane_ui_flutter/src/looks/comic_states.dart';
 import 'package:arcane_ui_flutter/src/press_target.dart';
+import 'package:arcane_ui_flutter/src/styled_focus.dart' show OneLine;
 import 'package:arcane_ui_flutter/src/whole_pixels.dart';
 import 'package:flutter/material.dart';
 
@@ -344,19 +345,26 @@ TextStyle _valueStyle(
       : value.copyWith(color: skin.hint);
 }
 
-/// The words of a trigger. A time keeps its order on a right-to-left page.
+/// The words of a trigger. A time keeps its order on a right-to-left page. No
+/// list has the words of a prompt, so only what is chosen is cut to one line.
 class _Value extends StatelessWidget {
   const _Value(this.trigger, this.style);
   final a.ChoiceTrigger trigger;
   final TextStyle style;
 
   @override
-  Widget build(BuildContext context) => Text(
-    trigger.label!,
-    style: style,
-    textAlign: trigger.ownDirection ? pageAlign(context, null) : null,
-    textDirection: trigger.ownDirection ? wordDirection(trigger.label!) : null,
-  );
+  Widget build(BuildContext context) {
+    final String words = trigger.label!;
+    final TextAlign? align = trigger.ownDirection
+        ? pageAlign(context, null)
+        : null;
+    final TextDirection? side = trigger.ownDirection
+        ? wordDirection(words)
+        : null;
+    return trigger.empty
+        ? Text(words, style: style, textAlign: align, textDirection: side)
+        : OneLine(words, style: style, textAlign: align, textDirection: side);
+  }
 }
 
 /// The value of a drop-down list, which turns into a selection with the focus.
@@ -466,7 +474,7 @@ Widget _faceBody(
                 TextStyle(
                   fontFamily: f.font,
                   fontFamilyFallback: faceFallback(f.font),
-                  fontSize: f.fontSize,
+                  fontSize: skin.text.fontSize,
                   color: _valueStyle(trigger, skin, enabled: enabled).color,
                   fontWeight: FontWeight.values[weight ~/ 100 - 1],
                   letterSpacing: 0,

@@ -217,6 +217,30 @@ class PageHost extends StatefulWidget {
   State<PageHost> createState() => _PageHostState();
 }
 
+/// Up and Down, which stay with a field that has the focus.
+///
+/// A field takes them for more kinds of keys than the region around it names,
+/// and the framework throws when it asks the region first.
+class _LineKeys extends Action<DirectionalCaretMovementIntent> {
+  final BuildContext? Function() region;
+  _LineKeys(this.region);
+
+  @override
+  bool isEnabled(DirectionalCaretMovementIntent intent) =>
+      callingAction?.isEnabled(intent) ?? true;
+
+  @override
+  Object? invoke(DirectionalCaretMovementIntent intent) {
+    if (callingAction case final Action<Intent> field?) {
+      return field.invoke(intent);
+    }
+    return switch (region()) {
+      final BuildContext region => Actions.maybeInvoke<Intent>(region, intent),
+      null => null,
+    };
+  }
+}
+
 /// Holds the selection of a page while nothing else has the focus. A box that
 /// takes a press for itself keeps it.
 class _WordsFocus extends FocusNode {
@@ -296,7 +320,7 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
     super.initState();
     _page
       ..scroller.addListener(_words.refreshLater)
-      ..holdsFocus = () {
+      ..isFocused = () {
         final FocusNode? focused = FocusManager.instance.primaryFocus;
         return _scope.hasFocus && focused != _scope && focused != _wordsFocus;
       };
@@ -329,11 +353,7 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
     if (press.key == a.BoxKey.tab && _tabLater(press)) {
       return KeyEventResult.handled;
     }
-    final BuildContext? focused = FocusManager.instance.primaryFocus?.context;
-    if (focused?.findAncestorStateOfType<EditableTextState>() != null ||
-        focused?.widget is EditableText) {
-      return KeyEventResult.ignored;
-    }
+    if (press.typing) return KeyEventResult.ignored;
     return _scrollBy(event) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
@@ -448,9 +468,16 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
       focusNode: _wordsFocus,
       selectionControls: handlesOf(context),
       contextMenuBuilder: selectionToolbar,
-      child: _Words(_words, view),
+      child: Actions(
+        actions: <Type, Action<Intent>>{
+          ExtendSelectionVerticallyToAdjacentLineIntent: _lineKeys,
+        },
+        child: _Words(_words, view),
+      ),
     );
   }
+
+  late final _LineKeys _lineKeys = _LineKeys(() => _wordsFocus.context);
 
   @override
   Widget build(BuildContext context) {

@@ -154,8 +154,8 @@ void main() {
     await tester.pump();
     await tester.pump();
     tester.testTextInput.enterText('Unsaved');
-    await render('Saved');
-    expect(editor.controller.text, 'Saved');
+    await render('Tidied');
+    expect(editor.controller.text, 'Tidied');
     tester.testTextInput.enterText('Another');
     await render('');
     expect(editor.controller.text, isEmpty);

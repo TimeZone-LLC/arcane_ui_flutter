@@ -222,7 +222,11 @@ void main() {
         final field = tester.widget<TextField>(editor);
         expect(field.decoration!.labelText, isNull);
         expect(field.style!.fontFamily, input.font);
-        expect(field.style!.fontSize, input.fontSize);
+        // A finger finds every control of the Studio family in one size.
+        expect(
+          field.style!.fontSize,
+          input.studio && touch ? 16 : input.fontSize,
+        );
         expect(tester.getSize(editor).height, closeTo(target(input.height), 1));
         expect(
           tester.getSize(multiline).height,

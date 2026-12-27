@@ -95,6 +95,12 @@ void main() {
       Peek((a.PageWindow found) => window = found),
       box('button'),
       box('link', tag: a.BoxTag.a, href: '#there'),
+      const a.StyledBox(
+        id: 'plain',
+        tag: a.BoxTag.a,
+        href: '#there',
+        children: <a.Widget>[a.TextRun('plain')],
+      ),
       box('made', tag: a.BoxTag.div, tabIndex: 0),
       box('stands', semantics: const a.BoxSemantics(disabled: true)),
     ]);
@@ -109,9 +115,35 @@ void main() {
 
     expect(await pressed('button'), <String>['tap button', 'tap button']);
     expect(await pressed('link'), <String>['tap link']);
+    expect(window.address.fragment, isEmpty);
+    await pressed('plain');
     expect(window.address.fragment, 'there');
     expect(await pressed('made'), isEmpty);
     expect(await pressed('stands'), <String>['tap stands', 'tap stands']);
+  });
+
+  testWidgets('a box around can use a key that would press a button', (
+    WidgetTester tester,
+  ) async {
+    late a.PageWindow window;
+    final List<a.BoxKey> used = <a.BoxKey>[];
+    await pumpBoxes(tester, <a.Widget>[
+      Peek((a.PageWindow found) => window = found),
+      a.StyledBox(
+        onKey: (a.KeyPress press) {
+          used.add(press.key);
+          return press.key == a.BoxKey.space;
+        },
+        children: <a.Widget>[box('button')],
+      ),
+    ]);
+    window.focus('button');
+    await tester.pump();
+    expect(await press(tester, LogicalKeyboardKey.space), isEmpty);
+    expect(await press(tester, LogicalKeyboardKey.enter), <String>[
+      'tap button',
+    ]);
+    expect(used, <a.BoxKey>[a.BoxKey.space, a.BoxKey.enter]);
   });
 
   testWidgets('the focus shows after a key and not after a click', (

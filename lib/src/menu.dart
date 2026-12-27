@@ -8,6 +8,7 @@ import 'package:arcane_ui_flutter/src/fonts.dart';
 import 'package:arcane_ui/menu_face.dart';
 import 'package:arcane_ui_flutter/src/browsing.dart' show NativeCommandRegion;
 import 'package:arcane_ui_flutter/src/control_feedback.dart';
+import 'package:arcane_ui_flutter/src/escape_watch.dart';
 import 'package:arcane_ui_flutter/src/field_face.dart' show FieldListShown;
 import 'package:arcane_ui_flutter/src/house.dart';
 import 'package:arcane_ui_flutter/src/look.dart';
@@ -21,8 +22,11 @@ import 'package:arcane_ui_flutter/src/paper.dart';
 import 'package:arcane_ui_flutter/src/pixels.dart' show pixelRest;
 import 'package:arcane_ui_flutter/src/studio.dart'
     show FineBox, isStudio, studioRing;
+import 'package:arcane_ui_flutter/src/styled_focus.dart'
+    show TitledRegion, isAppleKeyboard;
 import 'package:arcane_ui_flutter/src/whole_pixels.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:flutter/services.dart';
 
 /// Let the enclosing action handle taps, long presses and secondary clicks.
@@ -44,6 +48,7 @@ class NativeMenu extends StatefulWidget {
   final Widget Function(a.Widget) render;
   final Widget Function(a.Button, FocusNode, bool) trigger;
   final a.VoidCallback? Function(a.MenuItemAction) resolve;
+  final Map<String, String> keyNames;
   const NativeMenu({
     required this.menu,
     this.fieldTrigger,
@@ -53,6 +58,7 @@ class NativeMenu extends StatefulWidget {
     required this.render,
     required this.trigger,
     required this.resolve,
+    this.keyNames = const <String, String>{},
     super.key,
   });
 
@@ -67,13 +73,17 @@ class _NativeMenuState extends State<NativeMenu> {
   final first = FocusNode(debugLabel: 'First menu choice');
   final last = FocusNode(debugLabel: 'Last menu choice');
   final selected = FocusNode(debugLabel: 'Selected menu choice');
+  final EscapeWatch keys = EscapeWatch();
   MenuBarKeysState? bar;
+
+  /// What had the focus before a menu that hangs away from its trigger.
+  FocusNode? refocus;
 
   bool get field => widget.fieldTrigger != null;
   bool get custom => field || widget.menu.triggerLabel != null;
   late NativeLook look = NativeLook.of(widget.theme);
   MenuLook get rowLook => field
-      ? look.options
+      ? look.options(touch: coarsePointer(context))
       : look.menu(
           bar: widget.menu.inMenubar,
           contextual: widget.menu is a.ArcaneContextMenu,
@@ -141,10 +151,18 @@ class _NativeMenuState extends State<NativeMenu> {
     _ => item.enabled,
   };
 
+  /// Whether a menu opens for the item, which may only say why it is off.
+  bool opensFor(a.ArcaneMenuItem item) =>
+      available(item) ||
+      switch (item) {
+        a.MenuItemSubmenu() => !item.disabled && item.children.any(opensFor),
+        _ => !item.enabled && item.reachable,
+      };
+
   bool get enabled =>
       !widget.disabled &&
       widget.menu.enabled &&
-      widget.menu.items.any(available);
+      widget.menu.items.any(opensFor);
 
   @override
   void initState() {
@@ -205,7 +223,7 @@ class _NativeMenuState extends State<NativeMenu> {
       syncing = true;
       try {
         if (visible) {
-          open();
+          hang();
         } else {
           anchor.close();
         }
@@ -225,7 +243,20 @@ class _NativeMenuState extends State<NativeMenu> {
       trigger.requestFocus();
       removeModal();
     }
+    if (!visible) {
+      if (refocus case final FocusNode held when held.context != null) {
+        held.requestFocus();
+      }
+      refocus = null;
+      keys.end();
+    }
     if (!mounted) return;
+    if (visible) {
+      keys.start(context, () {
+        anchor.close();
+        return true;
+      });
+    }
     if (field) {
       FieldListShown(shown: visible).dispatch(context);
     }
@@ -235,6 +266,7 @@ class _NativeMenuState extends State<NativeMenu> {
   @override
   void dispose() {
     removeModal();
+    keys.end();
     bar?.menus.remove(trigger);
     fallback.dispose();
     first.dispose();
@@ -265,10 +297,10 @@ class _NativeMenuState extends State<NativeMenu> {
     if (!custom && !keyboardInUse) return;
     void enter() {
       if (!mounted || !showing) return;
-      final target = selected.context != null
-          ? selected
-          : fromEnd && last.context != null
+      final target = !field && fromEnd && last.context != null
           ? last
+          : selected.context != null
+          ? selected
           : first;
       target.requestFocus();
       if (custom && target.context != null) {
@@ -279,6 +311,15 @@ class _NativeMenuState extends State<NativeMenu> {
     // An open menu brings no new frame to wait for.
     if (shown) return enter();
     WidgetsBinding.instance.addPostFrameCallback((_) => enter());
+  }
+
+  /// Opens the menu where the app has asked for it.
+  void hang() {
+    final a.PointerSpot? at = widget.menu.at;
+    if (at == null) return open();
+    refocus = FocusManager.instance.primaryFocus;
+    final RenderBox box = context.findRenderObject()! as RenderBox;
+    open(position: beside(box.globalToLocal(Offset(at.x, at.y))));
   }
 
   void show(Offset? position) {
@@ -319,11 +360,9 @@ class _NativeMenuState extends State<NativeMenu> {
     return paperMenu(paper).copyWith(
       alignment: !root
           ? null
-          : switch (widget.menu.alignment) {
-              a.DropdownAlignment.left => AlignmentDirectional.bottomStart,
-              a.DropdownAlignment.center => Alignment.bottomCenter,
-              a.DropdownAlignment.right => Alignment.bottomRight,
-            },
+          : widget.menu.alignment == a.DropdownAlignment.center
+          ? Alignment.bottomCenter
+          : AlignmentDirectional.bottomStart,
       minimumSize: WidgetStatePropertyAll(Size(size ?? minimum, 0)),
       maximumSize: WidgetStatePropertyAll(Size(size ?? limit, double.infinity)),
     );
@@ -332,11 +371,9 @@ class _NativeMenuState extends State<NativeMenu> {
   List<Widget> choices(List<a.ArcaneMenuItem> items, {bool root = false}) {
     final start = items.indexWhere(available);
     final end = items.lastIndexWhere(available);
-    final checked = custom
-        ? items.indexWhere(
-            (item) => item is a.MenuItemRadio && item.selected && item.enabled,
-          )
-        : -1;
+    final checked = items.indexWhere(
+      (item) => item is a.MenuItemRadio && item.selected && item.enabled,
+    );
     final double lead = _lead(items);
     return [
       for (final (index, item) in items.indexed)
@@ -440,12 +477,15 @@ class _NativeMenuState extends State<NativeMenu> {
     );
     final radio = item is a.MenuItemRadio;
     final bool markLast = field && look.optionMarkLast;
-    final shortcut = switch (item) {
-      a.MenuItemAction(:final shortcut) ||
-      a.MenuItemCheckbox(:final shortcut) => shortcut,
-      _ => null,
-    };
-    final description = item is a.MenuItemAction ? item.description : null;
+    final String? shortcut = keysOnDevice(
+      item.shortcut,
+      apple: isAppleKeyboard,
+      hovers:
+          !coarsePointer(context) ||
+          RendererBinding.instance.mouseTracker.mouseIsConnected,
+      names: widget.keyNames,
+    );
+    final String? description = item.description;
     final a.ArcaneGlyph? glyph = item.icon;
     final submenu = item is a.MenuItemSubmenu;
     final bool inLead = lead > 0 && (checked == null || rows.gutter != null);
@@ -557,7 +597,7 @@ class _NativeMenuState extends State<NativeMenu> {
             menuStyle: style(),
             gap: look.branch.gap,
             node: node,
-            items: available(item) ? choices(item.children) : const [],
+            items: opensFor(item) ? choices(item.children) : const [],
             label: item.label,
           )
         : MenuItemButton(
@@ -597,12 +637,17 @@ class _NativeMenuState extends State<NativeMenu> {
     final menu = widget.menu;
     final contextual = menu is a.ArcaneContextMenu;
     final source = menu.trigger;
+    if (source == null) {
+      return buildAnchor(
+        Focus(focusNode: trigger, child: const SizedBox.shrink()),
+      );
+    }
     final Widget face = Semantics(
       label: menu.triggerDescription,
       excludeSemantics: menu.triggerDescription != null,
       child: ActionContent(child: widget.fieldTrigger ?? widget.render(source)),
     );
-    final child = custom
+    Widget child = custom
         ? Semantics(
             label: menu.triggerLabel,
             button: true,
@@ -642,6 +687,9 @@ class _NativeMenuState extends State<NativeMenu> {
             trigger,
             !enabled && !(contextual && source is a.Button && source.enabled),
           );
+    if (menu.triggerHint case final String hint) {
+      child = TitledRegion(title: hint, child: child);
+    }
     if (custom) {
       return Semantics(
         expanded: menu.isOpen ?? showing,
@@ -706,7 +754,13 @@ class _NativeMenuState extends State<NativeMenu> {
       return content;
     }
 
-    return MenuAnchor(
+    // The anchor always hangs a menu from the edge where the page starts to
+    // read, so for the other edge it reads the other way.
+    final TextDirection reading = Directionality.of(context);
+    final bool ends = menu.alignment == a.DropdownAlignment.right;
+    Widget upright(Widget child) =>
+        ends ? Directionality(textDirection: reading, child: child) : child;
+    final Widget hung = MenuAnchor(
       controller: anchor,
       consumeOutsideTap: custom,
       onAnimationStatusChanged: visibilityChanged,
@@ -717,39 +771,58 @@ class _NativeMenuState extends State<NativeMenu> {
       alignmentOffset: contextual
           ? Offset.zero
           : Offset(0, look.menuGap) + settle,
-      menuChildren: menu.menuLabel != null ? [panel()] : entries,
-      builder: (context, controller, _) => Semantics(
-        expanded: controller.isOpen,
-        child: CallbackShortcuts(
-          bindings: {
-            if (contextual && enabled) ...{
-              const SingleActivator(LogicalKeyboardKey.contextMenu): () =>
-                  open(),
-              const SingleActivator(LogicalKeyboardKey.f10, shift: true): () =>
-                  open(),
-            } else if (!contextual) ...{
-              const SingleActivator(LogicalKeyboardKey.arrowDown): () => open(),
-              const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
-                  open(fromEnd: true),
-              if (bar != null) ...{
-                sideways(back: true): () => turn(-1),
-                sideways(back: false): () => turn(1),
+      menuChildren: [
+        for (final Widget entry
+            in menu.menuLabel != null ? <Widget>[panel()] : entries)
+          upright(entry),
+      ],
+      builder: (context, controller, _) => upright(
+        Semantics(
+          expanded: controller.isOpen,
+          child: CallbackShortcuts(
+            bindings: {
+              if (contextual && enabled) ...{
+                const SingleActivator(LogicalKeyboardKey.contextMenu): () =>
+                    open(),
+                const SingleActivator(
+                  LogicalKeyboardKey.f10,
+                  shift: true,
+                ): () =>
+                    open(),
+              } else if (!contextual) ...{
+                const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                    open(),
+                const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                    open(fromEnd: true),
+                if (bar != null) ...{
+                  sideways(back: true): () => turn(-1),
+                  sideways(back: false): () => turn(1),
+                },
               },
             },
-          },
-          child: contextual && enabled
-              ? GestureDetector(
-                  behavior: HitTestBehavior.translucent,
-                  onSecondaryTapUp: (details) =>
-                      open(position: beside(details.localPosition)),
-                  onLongPressStart: (details) =>
-                      open(position: beside(details.localPosition)),
-                  child: ActionContent(child: child),
-                )
-              : MenuOpen(open: controller.isOpen, child: child),
+            child: contextual && enabled
+                ? GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onSecondaryTapUp: (details) =>
+                        open(position: beside(details.localPosition)),
+                    onLongPressStart: (details) =>
+                        open(position: beside(details.localPosition)),
+                    child: ActionContent(child: child),
+                  )
+                : MenuOpen(open: controller.isOpen, child: child),
+          ),
         ),
       ),
     );
+    return ends
+        ? Directionality(
+            textDirection: switch (reading) {
+              TextDirection.ltr => TextDirection.rtl,
+              TextDirection.rtl => TextDirection.ltr,
+            },
+            child: hung,
+          )
+        : hung;
   }
 }
 
@@ -890,6 +963,7 @@ class _NativeNavDropdownState extends State<NativeNavDropdown> {
   final controller = MenuController();
   final trigger = FocusNode();
   final content = FocusNode();
+  final EscapeWatch keys = EscapeWatch();
   Timer? departure;
   bool transient = false;
   double shift = 0;
@@ -897,6 +971,7 @@ class _NativeNavDropdownState extends State<NativeNavDropdown> {
   @override
   void dispose() {
     departure?.cancel();
+    keys.end();
     trigger.dispose();
     content.dispose();
     super.dispose();
@@ -995,6 +1070,11 @@ class _NativeNavDropdownState extends State<NativeNavDropdown> {
     final double width = math.max(0, panelWidth - paper.insets.horizontal);
     return MenuAnchor(
       controller: controller,
+      onOpen: () => keys.start(context, () {
+        close();
+        return true;
+      }),
+      onClose: keys.end,
       childFocusNode: trigger,
       crossAxisUnconstrained: false,
       clipBehavior: Clip.none,

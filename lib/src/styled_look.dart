@@ -129,7 +129,12 @@ class TypeFace {
           else ...<String>[font, ...?faceFallback(font)],
       ]);
 
-  ui.TextStyle style(ui.Color color, {double wordSpacing = 0, double? height}) {
+  ui.TextStyle style(
+    ui.Color color, {
+    double wordSpacing = 0,
+    double? height,
+    List<ui.Shadow> shadows = const <ui.Shadow>[],
+  }) {
     final List<String> names = families;
     return ui.TextStyle(
       color: color,
@@ -142,6 +147,7 @@ class TypeFace {
       wordSpacing: wordSpacing,
       height: height,
       fontFeatures: features,
+      shadows: shadows.isEmpty ? null : shadows,
     );
   }
 
@@ -150,6 +156,7 @@ class TypeFace {
     ui.Color color, {
     double? height,
     List<ui.FontFeature> features = const <ui.FontFeature>[],
+    List<ui.Shadow>? shadows,
   }) {
     final List<String> names = families;
     return TextStyle(
@@ -165,6 +172,7 @@ class TypeFace {
       leadingDistribution: ui.TextLeadingDistribution.even,
       textBaseline: ui.TextBaseline.alphabetic,
       fontFeatures: <ui.FontFeature>[...this.features, ...features],
+      shadows: shadows,
     );
   }
 
@@ -189,10 +197,18 @@ class TypeFace {
     double wordSpacing = 0,
     double? height,
     ui.TextDirection direction = ui.TextDirection.ltr,
+    List<ui.Shadow> shadows = const <ui.Shadow>[],
   }) {
-    final ui.ParagraphBuilder builder = ui.ParagraphBuilder(
-      ui.ParagraphStyle(textDirection: direction),
-    )..pushStyle(style(color, wordSpacing: wordSpacing, height: height));
+    final ui.ParagraphBuilder builder =
+        ui.ParagraphBuilder(ui.ParagraphStyle(textDirection: direction))
+          ..pushStyle(
+            style(
+              color,
+              wordSpacing: wordSpacing,
+              height: height,
+              shadows: shadows,
+            ),
+          );
     builder.addText(text);
     return builder.build()
       ..layout(const ui.ParagraphConstraints(width: double.infinity));
@@ -293,6 +309,7 @@ class TextLook {
   const TextLook({
     this.color = const ui.Color(0xff000000),
     this.face = const TypeFace(),
+    this.shades = const <a.Shade>[],
     this.leading,
     this.align = a.TextAlign.start,
     this.transform = a.TextTransform.none,
@@ -311,6 +328,9 @@ class TextLook {
   final ui.Color color;
   final TypeFace face;
 
+  /// Behind the letters, the first one on top.
+  final List<a.Shade> shades;
+
   /// Null takes the height that the font asks for.
   final double? leading;
   final a.TextAlign align;
@@ -326,6 +346,18 @@ class TextLook {
 
   /// Null takes the color of the text beside the mark.
   final a.Color? markerColor;
+
+  /// The engine paints the last one on top, and blurs by its own measure.
+  List<ui.Shadow> shadows(ui.Color color) => shades.isEmpty
+      ? const <ui.Shadow>[]
+      : <ui.Shadow>[
+          for (final a.Shade shade in shades.reversed)
+            ui.Shadow(
+              color: inkOf(shade.color, color),
+              offset: ui.Offset(shade.x, shade.y),
+              blurRadius: math.max(0, (shade.blur / 2 - .5) / .57735),
+            ),
+        ];
 
   double get lineHeight => switch (leading) {
     final double leading => snap(snap(face.size) * leading),
@@ -369,6 +401,7 @@ class TextLook {
     final TextLook next = TextLook(
       color: color,
       face: face,
+      shades: style.textShadows ?? shades,
       leading: style.leading ?? leading,
       align: style.textAlign ?? align,
       transform: style.textTransform ?? transform,
@@ -430,6 +463,7 @@ class TextLook {
       other is TextLook &&
           color == other.color &&
           face == other.face &&
+          listEquals(shades, other.shades) &&
           leading == other.leading &&
           align == other.align &&
           transform == other.transform &&
@@ -689,6 +723,7 @@ class Look {
     leading: 1,
     tracking: a.Length.zero,
     tabularFigures: false,
+    textShadows: <a.Shade>[],
     decoration: a.TextDecoration.none,
     decorationColor: a.Color(0),
     decorationGap: a.Length.zero,

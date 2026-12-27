@@ -50,6 +50,67 @@ void main() {
     },
   );
 
+  testWidgets('a trigger shows its own hint until its popup is open', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ArcaneApp(
+        services: a.PlatformServices(),
+        child: a.Screen(
+          child: a.Column(
+            children: [
+              a.ArcanePopover(
+                trigger: const a.Button(label: 'Share', tooltip: 'Send it on'),
+                content: a.Button(label: 'Copy', onPressed: () {}),
+              ),
+              a.ArcaneHoverCard.hovercard(
+                trigger: a.IconButton(
+                  icon: a.ArcaneIcon.plus(),
+                  tooltip: 'Pages',
+                  onPressed: () {},
+                ),
+                content: const a.Text('Three'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const f.Offset(5, 450));
+    addTearDown(mouse.removePointer);
+    final Offset share = tester.getCenter(find.text('Share'));
+    final Finder hint = find.text('Send it on');
+    await mouse.moveTo(share);
+    await tester.pumpAndSettle();
+    expect(hint, findsOneWidget);
+    await mouse.down(share);
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(hint, findsNothing);
+    expect(find.text('Copy'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Copy'), findsNothing);
+    await mouse.moveTo(const f.Offset(5, 450));
+    await tester.pumpAndSettle();
+    expect(hint, findsNothing);
+    await mouse.moveTo(share);
+    await tester.pumpAndSettle();
+    expect(hint, findsOneWidget);
+
+    await mouse.moveTo(
+      tester.getCenter(find.bySemanticsLabel(RegExp('Pages'))),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Pages'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(find.text('Pages'), findsNothing);
+    expect(find.text('Three'), findsOneWidget);
+  });
+
   testWidgets('a delayed hover cancels on exit and after unmount', (
     tester,
   ) async {

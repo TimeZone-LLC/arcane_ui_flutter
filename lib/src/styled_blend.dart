@@ -145,6 +145,13 @@ class Blend {
       (Object value) => a.BoxStyle(backdrop: value as a.BoxFilter),
     ),
     Blend(
+      a.BoxChange.clip,
+      (a.BoxStyle style) => style.clip != null || style.clipped != null,
+      (a.BoxStyle style, TextLook text) =>
+          style.clip ?? (style.clipped ?? false ? Look.shut : a.BoxClip.none),
+      (Object value) => a.BoxStyle(clip: value as a.BoxClip),
+    ),
+    Blend(
       a.BoxChange.decoration,
       (a.BoxStyle style) => style.decorationColor != null,
       (a.BoxStyle style, TextLook text) => switch (style.decorationColor) {
@@ -210,18 +217,22 @@ class Blend {
     _length(
       (a.BoxStyle style) => style.top,
       (a.Length value) => a.BoxStyle(top: value),
+      change: a.BoxChange.top,
     ),
     _length(
       (a.BoxStyle style) => style.right,
       (a.Length value) => a.BoxStyle(right: value),
+      change: a.BoxChange.right,
     ),
     _length(
       (a.BoxStyle style) => style.bottom,
       (a.Length value) => a.BoxStyle(bottom: value),
+      change: a.BoxChange.bottom,
     ),
     _length(
       (a.BoxStyle style) => style.left,
       (a.Length value) => a.BoxStyle(left: value),
+      change: a.BoxChange.left,
     ),
     _length(
       (a.BoxStyle style) => style.rowGap,
@@ -265,6 +276,20 @@ class Blend {
       (a.BoxStyle style) => style.fontSize != null,
       (a.BoxStyle style, TextLook text) => a.Length.px(text.face.size),
       (Object value) => a.BoxStyle(fontSize: value as a.Length),
+      isPaint: false,
+    ),
+    Blend(
+      null,
+      (a.BoxStyle style) => style.leading != null || style.lineHeight != null,
+      (a.BoxStyle style, TextLook text) => switch ((text.line, text.leading)) {
+        (final double line, _) => a.Length.px(line),
+        (_, final double leading) => leading,
+        _ => const _Unset(),
+      },
+      (Object value) => a.BoxStyle(
+        leading: value is double ? value : null,
+        lineHeight: value is a.Length ? value : null,
+      ),
       isPaint: false,
     ),
     Blend(
@@ -373,6 +398,11 @@ Object? mixValues(Object from, Object to, double share) {
         return null;
       }
       return a.Insets.only(top: top, right: right, bottom: bottom, left: left);
+    case (final a.InsetClip one, final a.InsetClip other):
+      final Object? sides = mixValues(one.sides, other.sides, share);
+      return sides == null ? null : a.InsetClip(sides as a.Insets);
+    case (final a.PolygonClip one, final a.PolygonClip other):
+      return _mixPoints(one.points, other.points, share);
     case (final a.BoxCorners one, final a.BoxCorners other):
       return a.BoxCorners.only(
         topLeft: mixLengths(one.topLeft, other.topLeft, share),
@@ -387,6 +417,18 @@ Object? mixValues(Object from, Object to, double share) {
     case _:
       return null;
   }
+}
+
+/// Shapes with the same number of points blend point by point.
+a.BoxClip? _mixPoints(List<a.Shift> from, List<a.Shift> to, double share) {
+  if (from.length != to.length) return null;
+  final List<a.Shift> points = <a.Shift>[];
+  for (int i = 0; i < to.length; i++) {
+    final Object? point = mixValues(from[i], to[i], share);
+    if (point == null) return null;
+    points.add(point as a.Shift);
+  }
+  return a.PolygonClip(points);
 }
 
 _Shades? _mixShades(_Shades from, _Shades to, double share) {

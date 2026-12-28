@@ -262,6 +262,13 @@ class LinePlacer {
               snap((rise.up - rise.down) / 2) - _middleOf(around);
           tell(shift);
           into.cover(rise.up - shift, rise.down + shift);
+        case a.LineSeat.raised || a.LineSeat.lowered:
+          final double size = around.face.size;
+          final double shift = seat == a.LineSeat.raised
+              ? -snap(size / 3 + 1)
+              : snap(size / 5 + 1);
+          tell(shift);
+          into.cover(rise.up - shift, rise.down + shift);
         case a.LineSeat.baseline:
           into.cover(rise.up, rise.down);
       }
@@ -488,10 +495,10 @@ class LinePlacer {
     final List<InlinePiece> added = into.pieces.sublist(from);
     int depth(InlinePiece piece) {
       int depth = 0;
-      RenderObject? node = piece.box.parent;
-      while (node is RenderStyledBox && node.look.flow == Flow.inline) {
+      RenderStyledBox? node = piece.box.host;
+      while (node != null && node.look.flow == Flow.inline) {
         depth++;
-        node = node.parent;
+        node = node.host;
       }
       return depth;
     }

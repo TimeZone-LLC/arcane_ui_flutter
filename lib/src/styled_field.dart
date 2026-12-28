@@ -2,16 +2,16 @@ import 'dart:math' as math;
 
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/styled_box.dart';
+import 'package:arcane_ui_flutter/src/styled_field_line.dart';
 import 'package:arcane_ui_flutter/src/styled_focus.dart';
 import 'package:arcane_ui_flutter/src/styled_look.dart';
 import 'package:arcane_ui_flutter/src/styled_node.dart';
 import 'package:arcane_ui_flutter/src/styled_page.dart';
+import 'package:arcane_ui_flutter/src/styled_scroll.dart';
 import 'package:arcane_ui_flutter/src/styled_speech.dart';
 import 'package:arcane_ui_flutter/src/styled_stack.dart' show selectionInk;
 import 'package:arcane_ui_flutter/src/styled_text.dart' show transformed;
 import 'package:arcane_ui_flutter/src/text_chrome.dart';
-import 'package:flutter/gestures.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -38,6 +38,44 @@ class _FieldText extends TextEditingController {
   }
 }
 
+/// Takes no more letters once the text has [most] of them, counted as a browser
+/// does. A longer text of the app stays until the reader makes it shorter.
+class _Shortened extends TextInputFormatter {
+  const _Shortened(this.most);
+  final int most;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    final String before = oldValue.text, after = newValue.text;
+    if (after.length <= most) return newValue;
+    final int shorter = math.min(before.length, after.length);
+    int start = 0, end = 0;
+    while (start < shorter && before[start] == after[start]) {
+      start++;
+    }
+    while (end < shorter - start &&
+        before[before.length - 1 - end] == after[after.length - 1 - end]) {
+      end++;
+    }
+    final int kept = start + end;
+    final StringBuffer added = StringBuffer();
+    for (final String letter
+        in after.substring(start, after.length - end).characters) {
+      if (kept + added.length + letter.length > most) break;
+      added.write(letter);
+    }
+    return TextEditingValue(
+      text:
+          '${after.substring(0, start)}$added'
+          '${after.substring(after.length - end)}',
+      selection: TextSelection.collapsed(offset: start + added.length),
+    );
+  }
+}
+
 class FieldHost extends StatefulWidget {
   const FieldHost(this.field, {super.key});
   final a.StyledField field;
@@ -61,6 +99,7 @@ class _FieldHostState extends State<FieldHost>
   RenderStyledBox? _render;
   PageScope? _page;
   bool _hadFocus = false, _isPointed = false, _showsHandles = false;
+  late final BoxScrolls _scrolls = BoxScrolls(() => context, this);
 
   @override
   final GlobalKey<EditableTextState> editableTextKey =
@@ -106,6 +145,7 @@ class _FieldHostState extends State<FieldHost>
         event.logicalKey == LogicalKeyboardKey.enter ||
         event.logicalKey == LogicalKeyboardKey.numpadEnter;
     if (!isEnter ||
+        field.lines != null ||
         field.onSubmitted == null ||
         _text.value.isComposingRangeValid) {
       return KeyEventResult.ignored;
@@ -126,10 +166,13 @@ class _FieldHostState extends State<FieldHost>
     }
   }
 
-  void _markText() => _text.selection = TextSelection(
-    baseOffset: 0,
-    extentOffset: _text.text.length,
-  );
+  void _markText() {
+    if (field.lines != null) return;
+    _text.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _text.text.length,
+    );
+  }
 
   void _pointed(bool on) {
     if (mounted) setState(() => _isPointed = on);
@@ -149,6 +192,10 @@ class _FieldHostState extends State<FieldHost>
       ..onHovered = field.clearable ? _pointed : null
       ..onTouched = field.disabled ? null : _focus.touch
       ..onPress = field.disabled ? null : field.onTap;
+    if (field.lines == null) return;
+    render
+      ..makeScroll = _scrolls.make
+      ..onPointer = (PointerEvent event) => _scrolls.handle(event, render);
   }
 
   @override
@@ -160,6 +207,7 @@ class _FieldHostState extends State<FieldHost>
   @override
   void didUpdateWidget(FieldHost oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.field != field) _styles = _stylesOf(field);
     final String? value = field.value;
     if (value == null || !_typed.takes(value) || value == _text.text) return;
     final TextSelection before = _text.selection;
@@ -178,9 +226,21 @@ class _FieldHostState extends State<FieldHost>
   @override
   void dispose() {
     _focus.dispose();
+    _scrolls.dispose();
     _text.dispose();
     super.dispose();
   }
+
+  static TextInputType _keyboardFor(a.StyledField field) =>
+      switch (field.keypad) {
+        _ when field.lines != null => TextInputType.multiline,
+        a.FieldKeypad.letters => _keyboard(field.type),
+        a.FieldKeypad.whole => const TextInputType.numberWithOptions(),
+        a.FieldKeypad.decimal => const TextInputType.numberWithOptions(
+          decimal: true,
+        ),
+        a.FieldKeypad.address => TextInputType.url,
+      };
 
   static TextInputType _keyboard(a.TextInputType type) => switch (type) {
     a.TextInputType.email => TextInputType.emailAddress,
@@ -232,6 +292,7 @@ class _FieldHostState extends State<FieldHost>
 
   Widget _editor(BuildContext context, TextLook look) {
     final a.StyledField field = this.field;
+    final bool isArea = field.lines != null;
     final Color marked = inkOf(
       _page?.selection?.background ?? selectionInk,
       look.color,
@@ -247,10 +308,14 @@ class _FieldHostState extends State<FieldHost>
       autocorrect: field.spellcheck && field.type == a.TextInputType.text,
       enableSuggestions:
           field.spellcheck && field.type != a.TextInputType.password,
-      style: _styleOf(look),
+      style: fieldStyle(look, isArea ? look.lineHeight : fieldLine(look)),
+      maxLines: isArea ? null : 1,
+      inputFormatters: <TextInputFormatter>[
+        if (field.maxLength case final int most) _Shortened(most),
+      ],
       cursorColor: look.color,
       backgroundCursorColor: const Color(0xff808080),
-      cursorWidth: 1,
+      cursorWidth: fieldCaret,
       selectionColor: marked,
       textAlign: switch (look.align) {
         a.TextAlign.center => TextAlign.center,
@@ -258,14 +323,13 @@ class _FieldHostState extends State<FieldHost>
         _ => TextAlign.left,
       },
       textScaler: TextScaler.noScaling,
-      keyboardType: field.keypad == a.FieldKeypad.letters
-          ? _keyboard(field.type)
-          : TextInputType.numberWithOptions(
-              decimal: field.keypad == a.FieldKeypad.decimal,
-            ),
-      textInputAction: field.type == a.TextInputType.search
+      keyboardType: _keyboardFor(field),
+      textInputAction: isArea
+          ? TextInputAction.newline
+          : field.type == a.TextInputType.search
           ? TextInputAction.search
           : TextInputAction.done,
+      scrollPadding: isArea ? EdgeInsets.zero : const EdgeInsets.all(20),
       autofillHints: switch (_hints[field.autocomplete]) {
         final String hint => <String>[hint],
         null => null,
@@ -284,11 +348,18 @@ class _FieldHostState extends State<FieldHost>
     );
   }
 
-  static TextStyle _styleOf(TextLook look) => look.face.painting(
-    look.color,
-    height: fieldLine(look) / look.face.size,
-    shadows: look.shadows(look.color),
+  /// How a browser shows a text on several lines before any style.
+  static const a.BoxStyle _areaStyle = a.BoxStyle(
+    overflowX: a.BoxOverflow.auto,
+    overflowY: a.BoxOverflow.auto,
+    whiteSpace: a.WhiteSpace.preWrap,
   );
+
+  late List<a.BoxStyle> _styles = _stylesOf(field);
+
+  static List<a.BoxStyle> _stylesOf(a.StyledField field) => field.lines == null
+      ? field.styles
+      : <a.BoxStyle>[_areaStyle, ...field.styles];
 
   @override
   Widget build(BuildContext context) {
@@ -304,10 +375,12 @@ class _FieldHostState extends State<FieldHost>
       wire: _wire,
       setup: BoxSetup(
         tag: a.BoxTag.span,
-        name: 'input',
+        name: field.lines == null ? 'input' : 'textarea',
         isField: true,
+        lines: field.lines,
         id: field.id,
-        styles: field.styles,
+        styles: _styles,
+        groups: field.groups,
         states: <a.BoxState>{
           if (field.disabled || words.disabled) a.BoxState.disabled,
           if (words.expanded ?? false) a.BoxState.open,
@@ -330,8 +403,9 @@ class _FieldHostState extends State<FieldHost>
           ignoring: field.disabled,
           child: _gestures.buildGestureDetector(
             behavior: HitTestBehavior.translucent,
-            child: _FieldLine(
+            child: FieldLine(
               controller: _text,
+              isArea: field.lines != null,
               placeholder: field.placeholder ?? '',
               placeholderStyle: field.placeholderStyle,
               clearable: field.clearable && !field.disabled && !field.readOnly,
@@ -361,290 +435,4 @@ class _FieldGestures extends TextSelectionGestureDetectorBuilder {
 
   @override
   void onUserTap() => _state.field.onTap?.call();
-}
-
-/// The line of a field, which browsers never make lower than the font asks.
-double fieldLine(TextLook look) => math.max(
-  look.lineHeight,
-  look.face.measures.height + look.face.measures.gap,
-);
-
-/// Builds the editor once the look of the box around it is known.
-class _FieldLine extends AbstractLayoutBuilder<TextLook> {
-  const _FieldLine({
-    required this.controller,
-    required this.placeholder,
-    required this.placeholderStyle,
-    required this.clearable,
-    required this.showsClear,
-    required this.onClear,
-    required this.builder,
-  });
-  final TextEditingController controller;
-  final String placeholder;
-  final a.BoxStyle? placeholderStyle;
-  final bool clearable, showsClear;
-  final VoidCallback onClear;
-  @override
-  final Widget Function(BuildContext context, TextLook look) builder;
-
-  @override
-  _RenderFieldLine createRenderObject(BuildContext context) =>
-      _RenderFieldLine(controller, placeholder, placeholderStyle)
-        ..clearable = clearable
-        ..showsClear = showsClear
-        ..onClear = onClear;
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderFieldLine renderObject,
-  ) => renderObject
-    ..controller = controller
-    ..placeholder = placeholder
-    ..placeholderStyle = placeholderStyle
-    ..clearable = clearable
-    ..showsClear = showsClear
-    ..onClear = onClear;
-}
-
-class _RenderFieldLine extends RenderBox
-    with
-        RenderObjectWithChildMixin<RenderBox>,
-        RenderObjectWithLayoutCallbackMixin,
-        RenderAbstractLayoutBuilderMixin<TextLook, RenderBox>
-    implements LookFollower {
-  _RenderFieldLine(this._controller, this._placeholder, this._placeholderStyle);
-
-  TextEditingController _controller;
-  set controller(TextEditingController value) {
-    if (_controller == value) return;
-    if (attached) _controller.removeListener(_textChanged);
-    _controller = value;
-    if (attached) _controller.addListener(_textChanged);
-  }
-
-  void _textChanged() {
-    if (hasSize && _clearRoom != size.width - _editorWidth) markNeedsLayout();
-    markNeedsPaint();
-  }
-
-  bool _clearable = false;
-  set clearable(bool value) {
-    if (_clearable == value) return;
-    _clearable = value;
-    markNeedsLayout();
-  }
-
-  bool _showsClear = false;
-  set showsClear(bool value) {
-    if (_showsClear == value) return;
-    _showsClear = value;
-    markNeedsPaint();
-  }
-
-  VoidCallback? onClear;
-  late final _ClearMark _mark = _ClearMark(this);
-  bool get _marks => _showsClear && _clearRoom > 0;
-
-  /// The text ends before the button, also while it is out of sight.
-  double get _clearRoom => _clearable && _controller.text.isNotEmpty ? 10 : 0;
-  double _editorWidth = 0;
-
-  String _placeholder;
-  set placeholder(String value) {
-    if (_placeholder == value) return;
-    _placeholder = value;
-    markNeedsPaint();
-  }
-
-  a.BoxStyle? _placeholderStyle;
-  set placeholderStyle(a.BoxStyle? value) {
-    if (_placeholderStyle == value) return;
-    _placeholderStyle = value;
-    markNeedsPaint();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _controller.addListener(_textChanged);
-  }
-
-  @override
-  void detach() {
-    _controller.removeListener(_textChanged);
-    _mark.dispose();
-    super.detach();
-  }
-
-  RenderStyledBox? get _box => RenderStyledBox.enclosingOf(this);
-  TextLook get _look => _box?.look.text ?? const TextLook();
-
-  @override
-  TextLook get layoutInfo => _look;
-
-  @override
-  void followLook() => scheduleLayoutCallback();
-
-  /// The room for twenty letters that browsers give a field.
-  double get _width {
-    final TypeFace face = _look.face;
-    final double x = face.widthOfX;
-    final double letter = math.max(x, x.roundToDouble());
-    return (letter * 19 + face.measures.ascent).ceilToDouble();
-  }
-
-  @override
-  double computeMinIntrinsicWidth(double height) => _width;
-  @override
-  double computeMaxIntrinsicWidth(double height) => _width;
-  @override
-  double computeMinIntrinsicHeight(double width) => fieldLine(_look);
-  @override
-  double computeMaxIntrinsicHeight(double width) => fieldLine(_look);
-  @override
-  Size computeDryLayout(BoxConstraints constraints) =>
-      constraints.constrain(Size(constraints.maxWidth, fieldLine(_look)));
-
-  double get _baseline {
-    final FaceMeasures face = _look.face.measures;
-    return ((fieldLine(_look) - face.height) / 2).floorToDouble() + face.ascent;
-  }
-
-  @override
-  double computeDistanceToActualBaseline(TextBaseline baseline) => _baseline;
-
-  Offset _childAt = Offset.zero;
-
-  @override
-  void performLayout() {
-    size = computeDryLayout(constraints);
-    _editorWidth = math.max(0, size.width - _clearRoom);
-    runLayoutCallback();
-    final RenderBox? child = this.child;
-    if (child == null) return;
-    child.layout(
-      BoxConstraints(maxHeight: size.height).tighten(width: _editorWidth),
-      parentUsesSize: true,
-    );
-    final double own =
-        child.getDistanceToBaseline(TextBaseline.alphabetic) ?? _baseline;
-    _childAt = Offset(-_look.face.tracking / 2, _baseline - own);
-  }
-
-  @override
-  void applyPaintTransform(RenderObject child, Matrix4 transform) =>
-      transform.translateByDouble(_childAt.dx, _childAt.dy, 0, 1);
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    final double reach = _box?.look.around.coarsePointer ?? false ? 28 : 12;
-    if (_marks && position.dx > size.width - reach) {
-      result.add(HitTestEntry<_ClearMark>(_mark));
-      return true;
-    }
-    return result.addWithPaintOffset(
-      offset: _childAt,
-      position: position,
-      hitTest: (BoxHitTestResult result, Offset at) =>
-          child?.hitTest(result, position: at) ?? false,
-    );
-  }
-
-  @override
-  bool hitTestSelf(Offset position) => true;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    if (_controller.text.isEmpty && _placeholder.isNotEmpty) {
-      _paintPlaceholder(context.canvas, offset);
-    }
-    if (child case final RenderBox child) {
-      context.paintChild(child, offset + _childAt);
-    }
-    if (_marks) _mark.paint(context.canvas, offset & size, _look.color);
-  }
-
-  void _paintPlaceholder(Canvas canvas, Offset offset) {
-    final RenderStyledBox? box = _box;
-    if (box == null) return;
-    TextLook look = _look;
-    double opacity = 1;
-    if (_placeholderStyle case final a.BoxStyle own) {
-      final a.BoxStyle style = box.resolve(own);
-      look = look.under(style, box.look.around);
-      opacity = style.opacity ?? 1;
-    }
-    if (!look.visible) return;
-    final TextPainter painter = TextPainter(
-      text: TextSpan(
-        text: transformed(_placeholder, look.transform),
-        style: _FieldHostState._styleOf(look),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
-    final double own = painter.computeDistanceToActualBaseline(
-      TextBaseline.alphabetic,
-    );
-    final double free = size.width - painter.width;
-    final double left = switch (look.align) {
-      a.TextAlign.center => math.max(0, free / 2),
-      a.TextAlign.end || a.TextAlign.right => math.max(0, free),
-      _ => 0,
-    };
-    final Rect frame = offset & size;
-    canvas
-      ..save()
-      ..clipRect(frame);
-    if (opacity < 1) {
-      canvas.saveLayer(
-        frame,
-        Paint()..color = Color.fromRGBO(0, 0, 0, opacity),
-      );
-    }
-    painter.paint(
-      canvas,
-      offset + Offset(left - look.face.tracking / 2, _baseline - own),
-    );
-    if (opacity < 1) canvas.restore();
-    canvas.restore();
-    painter.dispose();
-  }
-}
-
-/// The button at the end of a search field that empties it.
-class _ClearMark extends MouseTrackerAnnotation implements HitTestTarget {
-  _ClearMark(this._line) : super(cursor: SystemMouseCursors.basic);
-  final _RenderFieldLine _line;
-  TapGestureRecognizer? _tap;
-
-  void paint(Canvas canvas, Rect line, Color ink) {
-    final Offset center = line.centerRight - const Offset(5.5, 0);
-    final Paint paint = Paint()
-      ..color = ink.withValues(alpha: ink.a * .75)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.4;
-    const Offset down = Offset(2.4, 2.4), up = Offset(2.4, -2.4);
-    canvas
-      ..drawLine(center - down, center + down, paint)
-      ..drawLine(center - up, center + up, paint);
-  }
-
-  @override
-  void handleEvent(PointerEvent event, HitTestEntry entry) {
-    if (event is! PointerDownEvent || event.buttons != kPrimaryButton) return;
-    (_tap ??= TapGestureRecognizer(
-      debugOwner: this,
-    )..onTap = () => _line.onClear?.call()).addPointer(event);
-  }
-
-  void dispose() {
-    _tap?.dispose();
-    _tap = null;
-  }
-
-  @override
-  bool get validForMouseTracker => _line.attached;
 }

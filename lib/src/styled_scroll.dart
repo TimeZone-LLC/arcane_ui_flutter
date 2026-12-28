@@ -116,6 +116,54 @@ class BoxScroll implements ScrollContext {
   void saveOffset(double offset) {}
 }
 
+/// The scroll positions of one box, and the pointers that move them.
+class BoxScrolls {
+  BoxScrolls(this._context, this._vsync);
+  final BuildContext Function() _context;
+  final TickerProvider _vsync;
+  final Map<Axis, BoxScroll> _scrolls = <Axis, BoxScroll>{};
+  HeldScroll? _held;
+
+  ViewportOffset make(Axis axis) => (_scrolls[axis] ??= BoxScroll(
+    axis,
+    _context,
+    _vsync,
+    ScrollConfiguration.of(_context()).getScrollPhysics(_context()),
+  )).position;
+
+  void handle(PointerEvent event, RenderStyledBox render) {
+    Set<Axis> open = Axis.values.toSet();
+    if (event is PointerDownEvent) {
+      for (final Axis axis in FingerPans.begin(event, render)) {
+        (_held ??= HeldScroll()).handle(event, axis);
+      }
+      open = FingerPans.of(event);
+    }
+    for (final Axis axis in open) {
+      final bool isLevel = axis == Axis.horizontal;
+      final Look look = render.look;
+      final bool holds =
+          (isLevel ? look.style.holdsScrollX : look.style.holdsScrollY) ??
+          false;
+      final BoxScroll? scroll = _scrolls[axis];
+      if (scroll != null && scroll.moves) {
+        scroll.handle(event, holds: holds);
+      } else if (holds &&
+          (isLevel ? look.overflowX : look.overflowY) !=
+              a.BoxOverflow.visible) {
+        (_held ??= HeldScroll()).handle(event, axis);
+      }
+    }
+  }
+
+  void dispose() {
+    _held?.dispose();
+    for (final BoxScroll scroll in _scrolls.values) {
+      scroll.dispose();
+    }
+  }
+}
+
 class _UprightDrag extends VerticalDragGestureRecognizer {
   _UprightDrag(this.canFollow) : super(supportedDevices: BoxScroll._fingers);
   final bool Function(double way) canFollow;
@@ -318,6 +366,16 @@ double insetAbove(RenderStyledBox page, RenderObject target) =>
     page.look.lengthOr(page.look.style.scrollPadding?.top, page.size.height) +
     (target is RenderStyledBox
         ? target.look.lengthOr(target.look.style.scrollMargin?.top, null)
+        : 0);
+
+/// The same below one that comes into sight from there.
+double insetBelow(RenderStyledBox page, RenderObject target) =>
+    page.look.lengthOr(
+      page.look.style.scrollPadding?.bottom,
+      page.size.height,
+    ) +
+    (target is RenderStyledBox
+        ? target.look.lengthOr(target.look.style.scrollMargin?.bottom, null)
         : 0);
 
 const a.PageScrollbar _plainBars = a.PageScrollbar(thumb: a.Color(0x80808080));

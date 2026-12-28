@@ -28,11 +28,15 @@ class PageScope extends InheritedWidget {
     required this.page,
     required this.focusLook,
     required this.selection,
+    required this.isDark,
     required super.child,
     super.key,
   });
   final NativePage page;
   final a.BoxStyle? focusLook, selection;
+
+  /// Whether what the adapter draws over the page is dark.
+  final bool isDark;
 
   static PageScope? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PageScope>();
@@ -41,6 +45,7 @@ class PageScope extends InheritedWidget {
   bool updateShouldNotify(PageScope oldWidget) =>
       page != oldWidget.page ||
       focusLook != oldWidget.focusLook ||
+      isDark != oldWidget.isDark ||
       selection != oldWidget.selection;
 }
 
@@ -125,7 +130,7 @@ class RenderStyledPage extends RenderStyledBox
     );
     final double above = insetAbove(this, target);
     final double at = scrollOffset.dy;
-    final double room = size.height - above;
+    final double room = size.height - above - insetBelow(this, target);
     final double top = own.top + at - above;
     final double most = math.max(0, pageHeight - size.height);
     final double offset = (top - alignment * (room - own.height))
@@ -350,6 +355,9 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
     if (_page.usesKey(press) || (widget.page.onKey?.call(press) ?? false)) {
       return KeyEventResult.handled;
     }
+    if (press.key == a.BoxKey.escape && _page.escape()) {
+      return KeyEventResult.handled;
+    }
     if (press.key == a.BoxKey.tab && _tabLater(press)) {
       return KeyEventResult.handled;
     }
@@ -411,8 +419,8 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
     }
     if (event is! PointerDownEvent || BoxFocusNode.isTaken(event)) return;
     // A press beside every control takes the focus away from the last one.
-    final FocusNode? focused = _scope.focusedChild;
-    if (focused is BoxFocusNode && focused.hasPrimaryFocus) focused.unfocus();
+    final FocusNode? focused = FocusManager.instance.primaryFocus;
+    if (focused is BoxFocusNode && _scope.hasFocus) focused.unfocus();
   }
 
   /// The style of a page with every layer changed by [change].
@@ -437,13 +445,16 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
     if (page == _read) return;
     _read = page;
     _paper = <a.BoxStyle>[
-      ..._each(
-        page.style,
-        (a.BoxStyle style) =>
-            a.BoxStyle(background: style.background, fills: style.fills),
-      ),
       a.BoxStyle(
         scrollPadding: a.Insets.only(top: a.Length.px(page.scrollInset)),
+      ),
+      ..._each(
+        page.style,
+        (a.BoxStyle style) => a.BoxStyle(
+          background: style.background,
+          fills: style.fills,
+          scrollPadding: style.scrollPadding,
+        ),
       ),
     ];
     _body = _each(
@@ -485,7 +496,10 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
     _page
       ..routes = page.routes
       ..join(widget.history);
-    final Surroundings around = surroundingsOf(context);
+    final Surroundings around = surroundingsOf(
+      context,
+      sparesMotion: page.sparesMotion,
+    );
     if (_window != null && _window != around.window) {
       _page.afterBuild(_page.tellSize);
     }
@@ -536,6 +550,7 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
       page: _page,
       focusLook: page.focus,
       selection: page.selection,
+      isDark: page.dark,
       child: InsideStyled(
         child: FocusTraversalGroup(
           policy: _order,

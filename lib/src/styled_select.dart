@@ -72,6 +72,8 @@ class PageSelection extends _Page with SelectionRegistrant {
       switch (node) {
         case RenderStyledBox():
           if (node.setup.inert ||
+              node.setup.piece != null ||
+              node.isBlocked && !node.isPage ||
               node.tag == a.BoxTag.button ||
               node.setup.isField) {
             return;

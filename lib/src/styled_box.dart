@@ -7,18 +7,22 @@ import 'package:arcane_ui_flutter/src/styled_menu.dart';
 import 'package:arcane_ui_flutter/src/styled_node.dart';
 import 'package:arcane_ui_flutter/src/styled_wheel.dart';
 import 'package:arcane_ui_flutter/src/styled_page.dart';
+import 'package:arcane_ui_flutter/src/styled_piece.dart';
 import 'package:arcane_ui_flutter/src/styled_scroll.dart';
 import 'package:arcane_ui_flutter/src/styled_speech.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// What the outermost styled box asks its widgets for.
-Surroundings surroundingsOf(BuildContext context) => Surroundings(
+Surroundings surroundingsOf(
+  BuildContext context, {
+  bool sparesMotion = false,
+}) => Surroundings(
   window: MediaQuery.sizeOf(context),
   textScale: MediaQuery.textScalerOf(context).scale(16) / 16,
   pixelRatio: MediaQuery.devicePixelRatioOf(context),
   reducedMotion: MediaQuery.disableAnimationsOf(context),
+  sparesMotion: sparesMotion,
   coarsePointer: coarsePointer(context),
   forcedColors: MediaQuery.highContrastOf(context),
   dark: MediaQuery.platformBrightnessOf(context) == Brightness.dark,
@@ -26,13 +30,18 @@ Surroundings surroundingsOf(BuildContext context) => Surroundings(
 
 /// Marks the widgets inside of a styled box.
 class InsideStyled extends InheritedWidget {
-  const InsideStyled({required super.child, super.key});
+  const InsideStyled({required super.child, this.isInside = true, super.key});
+
+  /// False for what lies over the window apart from the boxes around it.
+  final bool isInside;
 
   static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<InsideStyled>() != null;
+      context.dependOnInheritedWidgetOfExactType<InsideStyled>()?.isInside ??
+      false;
 
   @override
-  bool updateShouldNotify(InsideStyled oldWidget) => false;
+  bool updateShouldNotify(InsideStyled oldWidget) =>
+      isInside != oldWidget.isInside;
 }
 
 /// The render object of a styled box, with what its widget does.
@@ -75,6 +84,20 @@ class RunRender extends LeafRenderObjectWidget {
   void updateRenderObject(BuildContext context, RenderTextRun renderObject) =>
       renderObject.text = text;
 }
+
+/// The text of a piece, which comes from the styles of its box.
+class _Sign extends LeafRenderObjectWidget {
+  const _Sign();
+
+  @override
+  RenderTextRun createRenderObject(BuildContext context) => RenderTextRun('');
+}
+
+/// The style that changes from frame to frame, without its conditions.
+a.BoxStyle? movingStyle(a.BoxStyle? moving) =>
+    moving == null || moving.on.isEmpty
+    ? moving
+    : a.layersOf(<a.BoxStyle>[moving]).first.style;
 
 typedef RenderWidget = Widget Function(a.Widget widget);
 
@@ -279,41 +302,12 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
 
   // Scrolling
 
-  final Map<Axis, BoxScroll> _scrolls = <Axis, BoxScroll>{};
-  HeldScroll? _held;
-
-  ViewportOffset _makeScroll(Axis axis) => (_scrolls[axis] ??= BoxScroll(
-    axis,
-    () => context,
-    this,
-    ScrollConfiguration.of(context).getScrollPhysics(context),
-  )).position;
+  late final BoxScrolls _scrolls = BoxScrolls(() => context, this);
 
   void _onPointer(PointerEvent event) {
     final RenderStyledBox render = _render!;
     WheelTurns.offer(event, render);
-    Set<Axis> open = Axis.values.toSet();
-    if (event is PointerDownEvent) {
-      for (final Axis axis in FingerPans.begin(event, render)) {
-        (_held ??= HeldScroll()).handle(event, axis);
-      }
-      open = FingerPans.of(event);
-    }
-    for (final Axis axis in open) {
-      final bool isLevel = axis == Axis.horizontal;
-      final Look look = render.look;
-      final bool holds =
-          (isLevel ? look.style.holdsScrollX : look.style.holdsScrollY) ??
-          false;
-      final BoxScroll? scroll = _scrolls[axis];
-      if (scroll != null && scroll.moves) {
-        scroll.handle(event, holds: holds);
-      } else if (holds &&
-          (isLevel ? look.overflowX : look.overflowY) !=
-              a.BoxOverflow.visible) {
-        (_held ??= HeldScroll()).handle(event, axis);
-      }
-    }
+    _scrolls.handle(event, render);
     _pointer.handle(event, box, render);
   }
 
@@ -330,7 +324,7 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
       ..onPointer = _onPointer
       ..onWheel = box.disabled ? null : box.onWheel
       ..onAsk = _menuOf(box) == null ? null : _onAsk
-      ..makeScroll = _makeScroll;
+      ..makeScroll = _scrolls.make;
     if (box.tag == a.BoxTag.details && _fold == null) {
       render.foldShare = _isOpen ? 1 : 0;
     }
@@ -343,18 +337,28 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
   a.BoxStyle? _moving;
   List<a.BoxStyle> _whole = const <a.BoxStyle>[];
 
+  /// What a dialog has before any style: the whole window, and no ground.
+  static const a.BoxStyle _overAll = a.BoxStyle(
+    position: a.BoxPosition.fixed,
+    top: a.Length.zero,
+    right: a.Length.zero,
+    bottom: a.Length.zero,
+    left: a.Length.zero,
+  );
+
+  bool get _isDialog => box.tag == a.BoxTag.dialog;
+
   /// The same list for the same look, so that nothing is worked out again.
   List<a.BoxStyle> _stylesOf(a.StyledBox box) {
     final a.BoxStyle? moving = box.moving;
-    if (moving == null) return box.styles;
+    if (moving == null && !_isDialog) return box.styles;
     if (!identical(_still, box.styles) || _moving != moving) {
       _still = box.styles;
       _moving = moving;
       _whole = <a.BoxStyle>[
+        if (_isDialog) _overAll,
         ...box.styles,
-        moving.on.isEmpty
-            ? moving
-            : a.layersOf(<a.BoxStyle>[moving]).first.style,
+        ?movingStyle(moving),
       ];
     }
     return _whole;
@@ -391,12 +395,18 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
     _ask.dispose();
     _fold?.dispose();
     _focus?.dispose();
-    _held?.dispose();
-    for (final BoxScroll scroll in _scrolls.values) {
-      scroll.dispose();
-    }
+    _scrolls.dispose();
     super.dispose();
   }
+
+  Widget? _piece(PieceSide side) => PieceLook.isIn(box.styles, side)
+      ? BoxRender(
+          key: ValueKey<PieceSide>(side),
+          vsync: this,
+          setup: BoxSetup(tag: a.BoxTag.span, styles: box.styles, piece: side),
+          children: const <Widget>[_Sign()],
+        )
+      : null;
 
   @override
   Widget build(BuildContext context) {
@@ -431,17 +441,19 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
         id: box.id,
         states: <a.BoxState>{
           if (box.disabled || words.disabled) a.BoxState.disabled,
-          if ((words.expanded ?? false) || isDetails && _isOpen)
+          if ((words.expanded ?? false) || isDetails && _isOpen || _isDialog)
             a.BoxState.open,
           if (words.current != null) a.BoxState.current,
           if (words.selected ?? false) a.BoxState.selected,
-          if (words.checked ?? false) a.BoxState.checked,
+          if ((words.checked ?? false) && !words.mixed) a.BoxState.checked,
           if (words.invalid) a.BoxState.invalid,
         },
         columnSpan: box.columnSpan,
         rowSpan: box.rowSpan,
         number: box.number,
         inert: box.inert,
+        floats: _isDialog,
+        isModal: _isDialog,
         tabPasses: box.tabPasses,
         speech: BoxSpeech(
           words: words,
@@ -458,7 +470,9 @@ class BoxHostState extends State<BoxHost> with TickerProviderStateMixin {
         focusLook: canFocus ? _page?.focusLook : null,
       ),
       children: <Widget>[
+        ?_piece(PieceSide.before),
         for (final a.Widget child in box.children) widget.render(child),
+        ?_piece(PieceSide.after),
       ],
     );
     if (_usesFocus) {

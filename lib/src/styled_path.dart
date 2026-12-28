@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
+import 'package:arcane_ui/arcane_ui.dart' as a;
+
 final Map<String, Path> _read = <String, Path>{};
 
 /// The outline that a text in the notation of an SVG path describes. It ends
@@ -225,25 +227,40 @@ class _PathReader {
   }
 }
 
-/// Draws lines with round ends into [rect], the way a small icon sits in its
-/// square.
+/// Draws [circles] and then [paths] into the middle of [rect], as large as they
+/// fit there with the lines and the ground of each one over those before it.
 void paintDrawing(
   Canvas canvas,
   Rect rect,
   List<String> paths,
-  double grid,
-  double stroke,
-  Color color,
-) {
-  if (rect.isEmpty || grid <= 0) return;
-  final double scale = math.min(rect.width, rect.height) / grid;
-  final Offset at = rect.center - Offset(grid * scale / 2, grid * scale / 2);
-  final Paint paint = Paint()
+  Size grid, {
+  List<a.DrawingCircle> circles = const <a.DrawingCircle>[],
+  required double stroke,
+  required Color color,
+  a.DrawingEnds ends = a.DrawingEnds.round,
+  a.DrawingCorners corners = a.DrawingCorners.round,
+  Color? fill,
+}) {
+  if (rect.isEmpty || grid.isEmpty) return;
+  final double scale = math.min(
+    rect.width / grid.width,
+    rect.height / grid.height,
+  );
+  final Offset at = rect.center - grid.center(Offset.zero) * scale;
+  final Paint line = Paint()
     ..color = color
     ..style = PaintingStyle.stroke
     ..strokeWidth = stroke * scale
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
+    ..strokeCap = switch (ends) {
+      a.DrawingEnds.round => StrokeCap.round,
+      a.DrawingEnds.flat => StrokeCap.butt,
+      a.DrawingEnds.square => StrokeCap.square,
+    }
+    ..strokeJoin = switch (corners) {
+      a.DrawingCorners.round => StrokeJoin.round,
+      a.DrawingCorners.sharp => StrokeJoin.miter,
+      a.DrawingCorners.cut => StrokeJoin.bevel,
+    };
   final Float64List matrix = Float64List(16)
     ..[0] = scale
     ..[5] = scale
@@ -251,7 +268,13 @@ void paintDrawing(
     ..[12] = at.dx
     ..[13] = at.dy
     ..[15] = 1;
-  for (final String path in paths) {
-    canvas.drawPath(pathOf(path).transform(matrix), paint);
+  for (final Path outline in <Path>[
+    for (final a.DrawingCircle(:double x, :double y, :double radius) in circles)
+      Path()..addOval(Rect.fromCircle(center: Offset(x, y), radius: radius)),
+    ...paths.map(pathOf),
+  ]) {
+    final Path shape = outline.transform(matrix);
+    if (fill != null) canvas.drawPath(shape, Paint()..color = fill);
+    if (stroke > 0) canvas.drawPath(shape, line);
   }
 }

@@ -61,6 +61,9 @@ These parts differ from the browser:
 - `StyledImage` can't read SVG files. Use `StyledDrawing`.
 - `newTab` on a link has no effect, and `BoxDevice.reducedTransparency` never applies.
 - The scrollbar of a box inside the page can't be dragged. Escape doesn't empty a search field.
+- Scrollbars lie over the page and take no room, so `keepsRoom` has no effect.
+- `StyledSelect` opens a list of the adapter and not the one of the operating system.
+- Screen readers don't hear of the `keys` of a `BoxSemantics`.
 - Boxes are laid out from left to right only.
 - An absolutely placed child of a grid ignores its `column` and `row`.
 - A grid item over several rows with an `aspectRatio` needs a width or a height.

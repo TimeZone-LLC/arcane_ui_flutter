@@ -523,14 +523,16 @@ class NativePage implements a.PageWindow {
   bool get showsFocus => keyboardInUse;
 
   @override
-  void focus(String id, {bool scrolls = true}) =>
-      whenFree(() => _focus(id, scrolls: scrolls));
+  void focus(String id, {bool scrolls = true, bool selects = true}) =>
+      whenFree(() => _focus(id, scrolls: scrolls, selects: selects));
 
-  void _focus(String id, {required bool scrolls}) {
+  void _focus(String id, {required bool scrolls, required bool selects}) {
     final RenderStyledBox? box = find(id);
     final FocusNode? node = box?.focusNode;
-    if (box == null || node == null) return;
-    if (node case BoxFocusNode(:final VoidCallback markText?)) markText();
+    if (box == null || node == null || box.isBlocked) return;
+    if (node case BoxFocusNode(:final VoidCallback markText?) when selects) {
+      markText();
+    }
     if (node case BoxFocusNode(canRequestFocus: false)) {
       node.lend();
     } else {
@@ -542,7 +544,9 @@ class NativePage implements a.PageWindow {
   /// What a tap on the label of a control does.
   void press(String id) {
     focus(id);
-    find(id)?.onPress?.call();
+    final RenderStyledBox? box = find(id);
+    // The label of a select does not open its list.
+    if (box != null && !box.isSelect) box.onPress?.call();
   }
 
   @override
@@ -586,6 +590,17 @@ class NativePage implements a.PageWindow {
     _keys.add(handler);
     return () => _keys.remove(handler);
   }
+
+  final List<bool Function()> _escapes = <bool Function()>[];
+
+  /// Asks [escape] about an Escape key that nothing on the page has used.
+  VoidCallback onEscape(bool Function() escape) {
+    _escapes.add(escape);
+    return () => _escapes.remove(escape);
+  }
+
+  bool escape() =>
+      _escapes.reversed.toList().any((bool Function() escape) => escape());
 
   /// Offers a key to those that follow the page, the last one first.
   bool usesKey(a.KeyPress press) {

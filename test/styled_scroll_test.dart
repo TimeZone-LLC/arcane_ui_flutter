@@ -106,4 +106,102 @@ void main() {
       <double>[33, 33, 33, 33],
     );
   });
+
+  testWidgets('the page leaves room above and below what it goes to', (
+    WidgetTester tester,
+  ) async {
+    late a.PageWindow window;
+    await pumpPage(
+      tester,
+      a.StyledPage(
+        scrollInset: 10,
+        style: plainStyle.under(
+          const a.BoxStyle(
+            scrollPadding: a.Insets.only(
+              top: a.Length.px(40),
+              bottom: a.Length.px(30),
+            ),
+          ),
+        ),
+        child: a.StyledBox(
+          children: <a.Widget>[
+            Peek((a.PageWindow found) => window = found),
+            _tall(1000),
+            _tall(50, id: 'target'),
+            _tall(1000),
+          ],
+        ),
+      ),
+    );
+    window.reveal('target');
+    await tester.pumpAndSettle();
+    expect(window.areaOf('target')!.top, 40);
+    window.scroll.moveTo(y: 0);
+    window.reveal('target', nearest: true);
+    await tester.pumpAndSettle();
+    expect(window.areaOf('target')!.top, 300 - 30 - 50);
+  });
+
+  testWidgets('a box fades at its end until that is in sight', (
+    WidgetTester tester,
+  ) async {
+    late a.PageWindow window;
+    await pumpBoxes(tester, <a.Widget>[
+      Peek((a.PageWindow found) => window = found),
+      a.StyledBox(
+        id: 'box',
+        styles: const <a.BoxStyle>[
+          a.BoxStyle(
+            height: a.Length.px(100),
+            overflowY: a.BoxOverflow.auto,
+            scrollFade: a.ScrollFade(40),
+          ),
+        ],
+        children: const <a.Widget>[
+          a.StyledBox(
+            styles: <a.BoxStyle>[
+              a.BoxStyle(
+                height: a.Length.px(300),
+                background: a.Color(0xff000000),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ]);
+    Future<double> lightAt(double scroll) async {
+      window.scrollOf('box')!.moveTo(y: scroll);
+      await tester.pump();
+      return (await pixelsOf(tester)).at(50, 98).r;
+    }
+
+    final double start = await lightAt(0);
+    expect(start, greaterThan(.7));
+    expect(await lightAt(100), closeTo(start, .02));
+    // It goes away over the last part of the way.
+    expect(await lightAt(180), inExclusiveRange(.05, start - .1));
+    expect(await lightAt(200), 0);
+  });
+
+  testWidgets('a mask takes the place of an earlier fade', (
+    WidgetTester tester,
+  ) async {
+    a.LinearFill whole(int color) => a.LinearFill(0, <a.ColorStop>[
+      a.ColorStop(a.Color(color)),
+      a.ColorStop(a.Color(color)),
+    ]);
+    await pumpBoxes(tester, <a.Widget>[
+      a.StyledBox(
+        styles: <a.BoxStyle>[
+          const a.BoxStyle(
+            height: a.Length.px(100),
+            background: a.Color(0xff000000),
+            scrollFade: a.ScrollFade(40),
+          ),
+          a.BoxStyle(mask: <a.BoxFill>[whole(0x00000000)]),
+        ],
+      ),
+    ]);
+    expect((await pixelsOf(tester)).at(50, 20).r, 1);
+  });
 }

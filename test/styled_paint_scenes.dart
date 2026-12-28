@@ -810,7 +810,443 @@ final Map<String, List<Widget>> paintScenes = <String, List<Widget>>{
     _box(110, 14, 40, 40, const BoxStyle(background: _red, clipped: true)),
     _box(170, 14, 40, 40, const BoxStyle(background: _red, opacity: 0)),
   ],
+  'blends': <Widget>[
+    _box(
+      0,
+      0,
+      240,
+      160,
+      BoxStyle(
+        fills: <BoxFill>[
+          _down(const Color(0xffffffff), const Color(0xff000000)),
+        ],
+      ),
+    ),
+    _box(24, 0, 24, 160, const BoxStyle(background: _red)),
+    _box(120, 0, 24, 160, const BoxStyle(background: _blue)),
+    for (final (int index, BoxBlend blend) in const <BoxBlend>[
+      BoxBlend.multiply,
+      BoxBlend.screen,
+      BoxBlend.overlay,
+      BoxBlend.darken,
+      BoxBlend.lighten,
+      BoxBlend.difference,
+    ].indexed)
+      _box(
+        12.0 + index % 3 * 76,
+        14.0 + index ~/ 3 * 72,
+        64,
+        56,
+        BoxStyle(background: const Color(0xffe0a020), blend: blend),
+        <Widget>[
+          _box(32, 28, 40, 34, const BoxStyle(background: Color(0x99ffffff))),
+        ],
+      ),
+  ],
+  'blends_inside': <Widget>[
+    _box(0, 0, 240, 80, const BoxStyle(background: _gold)),
+    // The box around mixes it only with what is inside of it.
+    _box(12, 14, 64, 56, const BoxStyle(opacity: .99), <Widget>[
+      _box(8, 8, 30, 40, const BoxStyle(background: _green)),
+      _box(
+        20,
+        16,
+        40,
+        20,
+        const BoxStyle(background: _red, blend: BoxBlend.multiply),
+      ),
+    ]),
+    // A box without a layer of its own lets it through to the page.
+    _box(
+      88,
+      14,
+      64,
+      56,
+      const BoxStyle(background: Color(0x40ffffff)),
+      <Widget>[
+        _box(
+          20,
+          16,
+          40,
+          20,
+          const BoxStyle(background: _red, blend: BoxBlend.multiply),
+        ),
+      ],
+    ),
+    _box(
+      164,
+      14,
+      64,
+      56,
+      BoxStyle(
+        background: const Color(0xff80c0ff),
+        blend: BoxBlend.multiply,
+        opacity: .6,
+        corners: BoxCorners.all(_px(16)),
+      ),
+    ),
+    // Its content needs a layer of its own.
+    _box(
+      12,
+      50,
+      100,
+      56,
+      const BoxStyle(background: Color(0xff80c0ff), blend: BoxBlend.multiply),
+      <Widget>[
+        _box(
+          10,
+          10,
+          40,
+          30,
+          const BoxStyle(
+            background: Color(0x80ffffff),
+            backdrop: BoxFilter(grayscale: 1),
+          ),
+        ),
+      ],
+    ),
+    _box(
+      130,
+      96,
+      90,
+      50,
+      BoxStyle(
+        background: _blue,
+        blend: BoxBlend.multiply,
+        transform: const <BoxTransform>[Turn(8)],
+        shadows: const <Shade>[Shade(Color(0x80000000), y: 4, blur: 6)],
+      ),
+    ),
+  ],
+  'clip_shapes': <Widget>[
+    _box(
+      12,
+      14,
+      64,
+      56,
+      BoxStyle(
+        background: _red,
+        border: const BoxLines.all(BoxLine(4, _ink)),
+        shadows: const <Shade>[Shade(_ink, y: 4, blur: 6)],
+        clip: BoxClip.inset(Insets.only(top: _px(10), left: _px(-8))),
+      ),
+    ),
+    _box(
+      88,
+      14,
+      64,
+      56,
+      const BoxStyle(
+        background: _green,
+        clip: BoxClip.inset(
+          Insets.symmetric(
+            vertical: Length.percent(25),
+            horizontal: Length.percent(10),
+          ),
+        ),
+      ),
+      <Widget>[_box(40, 30, 60, 60, const BoxStyle(background: _gold))],
+    ),
+    _box(
+      164,
+      14,
+      64,
+      56,
+      BoxStyle(
+        background: _blue,
+        clip: BoxClip.polygon(<Shift>[
+          const Shift(x: Length.percent(50)),
+          const Shift(x: Length.full, y: Length.percent(60)),
+          Shift(x: _px(40), y: Length.full),
+          Shift(x: Length.zero, y: _px(30)),
+        ]),
+      ),
+    ),
+    _box(
+      12,
+      86,
+      64,
+      56,
+      BoxStyle(
+        background: _gold,
+        transform: const <BoxTransform>[Turn(20)],
+        clip: BoxClip.inset(Insets.all(_px(8))),
+      ),
+      <Widget>[
+        _box(
+          0,
+          0,
+          64,
+          56,
+          const BoxStyle(
+            background: _red,
+            clip: BoxClip.polygon(<Shift>[
+              Shift(),
+              Shift(x: Length.full),
+              Shift(y: Length.full),
+            ]),
+          ),
+        ),
+      ],
+    ),
+    _box(
+      88,
+      86,
+      64,
+      56,
+      BoxStyle(
+        background: _green,
+        clip: BoxClip.inset(Insets.only(right: _px(70))),
+      ),
+    ),
+    _box(
+      164,
+      86,
+      64,
+      56,
+      BoxStyle(
+        background: _blue,
+        opacity: .5,
+        clip: BoxClip.inset(Insets.only(bottom: _px(20))),
+      ),
+    ),
+  ],
+  'ground_reach': _plates(background: _gold, <BoxStyle>[
+    BoxStyle(
+      border: const BoxLines.all(BoxLine(6, Color(0x80203040))),
+      groundReach: BoxReach.padding,
+      corners: BoxCorners.all(_px(14)),
+    ),
+    BoxStyle(
+      border: const BoxLines.all(BoxLine(4, _ink, LineStyle.dashed)),
+      padding: Insets.all(_px(8)),
+      groundReach: BoxReach.content,
+    ),
+    BoxStyle(
+      border: const BoxLines.all(BoxLine(4, Color(0x40203040))),
+      padding: Insets.all(_px(8)),
+      groundReach: BoxReach.content,
+      corners: BoxCorners.all(_px(20)),
+    ),
+    BoxStyle(
+      border: const BoxLines.all(BoxLine(8, Color(0x40203040))),
+      fills: <BoxFill>[_down(_red, _blue)],
+      groundReach: BoxReach.padding,
+    ),
+    BoxStyle(
+      border: const BoxLines.all(BoxLine(8, Color(0x40203040))),
+      groundReach: BoxReach.padding,
+      shadows: const <Shade>[Shade(Color(0x80000000), y: 4, blur: 6)],
+    ),
+    const BoxStyle(
+      border: BoxLines.all(BoxLine(8, Color(0x40203040))),
+      groundReach: BoxReach.border,
+    ),
+  ]),
+  'filled_drawings': <Widget>[
+    ...<StyledDrawing>[
+      StyledDrawing(
+        const <String>['M2 2h36v16H2z', 'M10 6h8v8h-8z'],
+        grid: 40,
+        gridHeight: 20,
+        width: 60,
+        height: 30,
+        stroke: 0,
+        fill: const TextInk(),
+        styles: _drawn(0, _red),
+      ),
+      StyledDrawing(
+        const <String>['M4 4l16 4-8 12z'],
+        size: 60,
+        stroke: 3,
+        fill: _gold,
+        corners: DrawingCorners.sharp,
+        styles: _drawn(1, _ink),
+      ),
+      StyledDrawing(
+        const <String>['M4 4l16 4-8 12z'],
+        size: 60,
+        stroke: 4,
+        corners: DrawingCorners.cut,
+        styles: _drawn(2, _blue),
+      ),
+      StyledDrawing(
+        const <String>['M5 6h14', 'M5 18l7-8 7 8'],
+        size: 60,
+        stroke: 4,
+        ends: DrawingEnds.flat,
+        styles: _drawn(3, _green),
+      ),
+      StyledDrawing(
+        const <String>['M5 6h14', 'M5 18l7-8 7 8'],
+        size: 60,
+        stroke: 4,
+        ends: DrawingEnds.square,
+        corners: DrawingCorners.sharp,
+        styles: _drawn(4, _green),
+      ),
+      StyledDrawing(
+        const <String>['M0 0h10v40H0z'],
+        grid: 10,
+        gridHeight: 40,
+        width: 60,
+        height: 60,
+        stroke: 0,
+        fill: const Color(0x802060d0),
+        styles: _drawn(5, _ink),
+      ),
+    ],
+  ],
+  'round_drawings': <Widget>[
+    StyledDrawing(
+      const <String>['M12.5 12.5 19 19'],
+      circles: const <DrawingCircle>[DrawingCircle(8, 8, 6)],
+      grid: 20,
+      size: 60,
+      ends: DrawingEnds.flat,
+      styles: _drawn(0, _ink),
+    ),
+    StyledDrawing(
+      const <String>['M4 12h16'],
+      circles: const <DrawingCircle>[
+        DrawingCircle(12, 12, 9.5),
+        DrawingCircle(12, 12, 4),
+      ],
+      size: 60,
+      stroke: 1.5,
+      fill: _gold,
+      styles: _drawn(1, _blue),
+    ),
+    StyledDrawing(
+      const <String>[],
+      circles: const <DrawingCircle>[
+        DrawingCircle(5, 5, 2.5),
+        DrawingCircle(20, 5, 2.5),
+        DrawingCircle(35, 5, 2.5),
+      ],
+      grid: 40,
+      gridHeight: 10,
+      width: 60,
+      height: 15,
+      stroke: 0,
+      fill: const TextInk(),
+      styles: _drawn(2, _red),
+    ),
+  ],
+  'pieces': <Widget>[
+    _box(
+      12,
+      14,
+      64,
+      56,
+      BoxStyle(
+        background: const Color(0xffe8ecf0),
+        before: BoxPiece(
+          BoxStyle(
+            display: BoxDisplay.block,
+            height: _px(10),
+            background: _red,
+          ),
+        ),
+        after: BoxPiece(
+          BoxStyle(
+            position: BoxPosition.absolute,
+            right: _px(-6),
+            bottom: _px(-6),
+            width: _px(20),
+            height: _px(20),
+            background: _blue,
+            corners: BoxCorners.all(_px(10)),
+          ),
+        ),
+      ),
+      <Widget>[_box(10, 4, 30, 30, const BoxStyle(background: _gold))],
+    ),
+    _box(
+      88,
+      14,
+      64,
+      56,
+      BoxStyle(
+        display: BoxDisplay.flex,
+        align: BoxAlign.end,
+        columnGap: _px(6),
+        before: BoxPiece(
+          BoxStyle(width: _px(12), height: _px(40), background: _green),
+        ),
+        after: BoxPiece(
+          const BoxStyle(grow: 1, height: Length.full, background: _gold),
+        ),
+      ),
+    ),
+    _box(
+      164,
+      14,
+      64,
+      56,
+      BoxStyle(
+        layer: 0,
+        background: const Color(0xffe8ecf0),
+        before: BoxPiece(
+          BoxStyle(
+            position: BoxPosition.absolute,
+            layer: -1,
+            top: _px(6),
+            left: _px(-6),
+            width: _px(40),
+            height: _px(60),
+            background: _red,
+          ),
+        ),
+      ),
+      <Widget>[
+        StyledBox(
+          styles: <BoxStyle>[
+            BoxStyle(height: _px(20), background: const Color(0x80203040)),
+          ],
+        ),
+      ],
+    ),
+  ],
+  'scroll_fades': <Widget>[
+    for (final (int index, double height) in const <double>[
+      200,
+      40,
+      200,
+    ].indexed)
+      _box(
+        12.0 + index * 76,
+        14,
+        64,
+        130,
+        BoxStyle(
+          overflowY: BoxOverflow.auto,
+          scrollbars: false,
+          background: const Color(0xffe8ecf0),
+          border: const BoxLines.all(BoxLine(2, _ink)),
+          scrollFade: index == 2
+              ? const ScrollFade(60, until: .5)
+              : const ScrollFade(40),
+        ),
+        <Widget>[
+          StyledBox(
+            styles: <BoxStyle>[
+              BoxStyle(height: _px(height), background: _blue),
+            ],
+          ),
+        ],
+      ),
+  ],
 };
+
+List<BoxStyle> _drawn(int index, Color color) => <BoxStyle>[
+  BoxStyle(
+    position: BoxPosition.absolute,
+    left: _px(12.0 + index % 3 * 76),
+    top: _px(14.0 + index ~/ 3 * 72),
+    color: color,
+  ),
+];
 
 /// The page that shows one of [paintScenes].
 StyledPage paintPage(String name) => StyledPage(

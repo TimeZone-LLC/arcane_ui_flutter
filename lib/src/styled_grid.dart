@@ -32,10 +32,10 @@ class _Track {
         final (_Kind low, double least) = side(min, isLow: true);
         final (_Kind high, double most) = side(max, isLow: false);
         return _Track(low, high, least: least, most: most);
-      case a.FittingTrack(:final a.Length min):
+      case a.FittingTrack(:final a.Length min, :final bool keepsEmpty):
         final (_Kind kind, double least) = side(min, isLow: true);
         return _Track(kind, _Kind.share, least: least, share: 1)
-          ..isFitting = true;
+          ..isFitting = !keepsEmpty;
     }
   }
 

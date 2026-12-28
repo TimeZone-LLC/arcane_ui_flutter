@@ -8,6 +8,7 @@ import 'package:arcane_ui_flutter/src/styled_layout.dart';
 import 'package:arcane_ui_flutter/src/styled_look.dart';
 import 'package:arcane_ui_flutter/src/styled_marker.dart';
 import 'package:arcane_ui_flutter/src/styled_motion.dart';
+import 'package:arcane_ui_flutter/src/styled_piece.dart';
 import 'package:arcane_ui_flutter/src/styled_place.dart';
 import 'package:arcane_ui_flutter/src/styled_scroll.dart';
 import 'package:arcane_ui_flutter/src/styled_speech.dart';
@@ -85,6 +86,7 @@ class BoxSetup {
     this.tag = a.BoxTag.div,
     this.name,
     this.styles = const <a.BoxStyle>[],
+    this.piece,
     this.groups = const <String>[],
     this.id,
     this.states = const <a.BoxState>{},
@@ -93,6 +95,7 @@ class BoxSetup {
     this.number,
     this.content,
     this.isField = false,
+    this.lines,
     this.inert = false,
     this.tabPasses = false,
     this.speech = const BoxSpeech(),
@@ -102,6 +105,7 @@ class BoxSetup {
     this.bars,
     this.selection,
     this.floats = false,
+    this.isModal = false,
     this.keepsFocus = false,
   });
   final a.BoxTag tag;
@@ -109,6 +113,9 @@ class BoxSetup {
   /// What a browser calls the box where it has no [tag] of its own.
   final String? name;
   final List<a.BoxStyle> styles;
+
+  /// Set for a piece of the box around it, whose [styles] it has.
+  final PieceSide? piece;
   final List<String> groups;
   final String? id;
   final Set<a.BoxState> states;
@@ -120,6 +127,9 @@ class BoxSetup {
 
   /// Whether its only child is a line of text to fill in.
   final bool isField;
+
+  /// How many lines a field shows whose text can have more than one.
+  final int? lines;
   final bool inert, tabPasses;
   final BoxSpeech speech;
 
@@ -138,6 +148,9 @@ class BoxSetup {
 
   /// Whether the box lies over the whole page, whatever it sits in.
   final bool floats;
+
+  /// Whether nothing else of the page can be used while the box is there.
+  final bool isModal;
 
   /// Whether a press in the box leaves the focus where it is.
   final bool keepsFocus;
@@ -193,7 +206,7 @@ void _addGroups(a.BoxWhen when, Set<String> around, Set<String> inside) {
 /// one works out the layout of all others below it.
 class RenderStyledBox extends RenderBox
     with ContainerRenderObjectMixin<RenderBox, StyledParentData>
-    implements Slab, MouseTrackerAnnotation {
+    implements Slab, MouseTrackerAnnotation, ContainerSizes {
   RenderStyledBox(BoxSetup setup, {required this.vsync}) : _setup = setup {
     _readStyles();
   }
@@ -256,10 +269,16 @@ class RenderStyledBox extends RenderBox
     'layers',
   );
 
+  /// What the box around this one says about it, if it is a piece.
+  PieceLook? _piece;
+
   void _readStyles() {
     List<a.BoxLayer> layers = _read[_setup.styles] ??= a.layersOf(
       _setup.styles,
     );
+    if (_setup.piece case final PieceSide side) {
+      layers = (_piece = PieceLook.of(layers, side)).layers;
+    }
     if (_setup.focusLook case final a.BoxStyle look) {
       final int own = layers.indexWhere(
         (a.BoxLayer layer) => layer.when != null && _asksFocus(layer.when!),
@@ -304,8 +323,54 @@ class RenderStyledBox extends RenderBox
   static final Set<RenderStyledBox> _askers = <RenderStyledBox>{};
   List<String> _listed = const <String>[];
 
-  /// The boxes on screen that lie over their page.
+  /// The boxes on screen that lie over their page, the last one on top.
   static final Set<RenderStyledBox> floating = <RenderStyledBox>{};
+
+  /// The box over the page of this one that keeps the reader inside.
+  RenderStyledBox? get modal {
+    RenderStyledBox? found;
+    for (final RenderStyledBox box in floating) {
+      if (box._setup.isModal) found = box;
+    }
+    return found != null && found._isOn(this) ? found : null;
+  }
+
+  bool _isOn(RenderStyledBox other) {
+    RenderObject one = this, two = other;
+    while (one.parent != null && !(one is RenderStyledBox && one.isPage)) {
+      one = one.parent!;
+    }
+    while (two.parent != null && !(two is RenderStyledBox && two.isPage)) {
+      two = two.parent!;
+    }
+    return one == two;
+  }
+
+  /// Whether another box keeps the reader away from this one.
+  bool get isBlocked {
+    if (floating.isEmpty) return false;
+    final RenderStyledBox? modal = this.modal;
+    return modal != null && modal != this && !_standsIn(modal);
+  }
+
+  /// Where a box that keeps the reader inside has been put in.
+  RenderObject? _door;
+
+  /// Screen readers find only the way to the box that keeps the reader inside.
+  void _tellModal() {
+    if (attached) _door = parent;
+    for (final RenderObject? door in <RenderObject?>[
+      _door,
+      for (final RenderStyledBox box in floating)
+        if (box != this && box._setup.isModal) box.parent,
+    ]) {
+      RenderObject? node = door;
+      while (node != null) {
+        if (node is RenderStyledBox) node.markNeedsSemanticsUpdate();
+        node = node.parent;
+      }
+    }
+  }
 
   void _listParts() {
     attached && _setup.floats ? floating.add(this) : floating.remove(this);
@@ -386,6 +451,16 @@ class RenderStyledBox extends RenderBox
     return node;
   }
 
+  /// The box in whose layout this one takes part, past those that only hand on
+  /// their children.
+  RenderStyledBox? get host {
+    RenderObject? node = parent;
+    while (node is RenderStyledBox && node.look.flow == Flow.contents) {
+      node = node.parent;
+    }
+    return node is RenderStyledBox ? node : null;
+  }
+
   static RenderStyledBox? enclosingOf(RenderObject child) {
     RenderObject? node = child.parent;
     while (node != null && node is! RenderStyledBox) {
@@ -393,6 +468,9 @@ class RenderStyledBox extends RenderBox
     }
     return node as RenderStyledBox?;
   }
+
+  /// The box whose states count for this one.
+  RenderStyledBox get _owner => _setup.piece == null ? this : enclosing ?? this;
 
   bool _holds(a.BoxWhen when, Surroundings around) => switch (when) {
     a.WindowAtLeast(:final double width) => around.window.width >= width,
@@ -407,13 +485,13 @@ class RenderStyledBox extends RenderBox
       container,
       (double have, double need) => have <= need,
     ),
-    a.BoxIs(:final a.BoxState state) => _states.contains(state),
-    a.GroupIs(:final String group, :final a.BoxState state) => _groupIs(
+    a.BoxIs(:final a.BoxState state) => _owner._states.contains(state),
+    a.GroupIs(:final String group, :final a.BoxState state) => _owner._groupIs(
       group,
       state,
     ),
     a.PartIs(:final String group, :final a.BoxState state, :final String? of) =>
-      _hasPart(group, state, of),
+      _owner._hasPart(group, state, of),
     a.DeviceIs(:final a.BoxDevice device) => around.has(device),
     a.WhenAll(:final List<a.BoxWhen> of) => of.every(
       (a.BoxWhen part) => _holds(part, around),
@@ -438,26 +516,52 @@ class RenderStyledBox extends RenderBox
     String name,
     bool Function(double have, double need) compare,
   ) {
-    RenderStyledBox? box = enclosing;
-    while (box != null) {
-      final String? own = box.look.style.container;
-      if (own != null && (name.isEmpty || own == name)) break;
-      box = box.enclosing;
-    }
+    final RenderStyledBox? box = _container(
+      (Look look) => name.isEmpty || look.style.container == name,
+    );
     final double? have = box?._innerWidth;
     if (have == null) return false;
     return compare(have, box!.look.lengthOr(width, null));
   }
 
-  /// The inner width that the boxes inside can ask about.
-  double? _innerWidth;
+  RenderStyledBox? _container(bool Function(Look look) isIt) {
+    RenderStyledBox? box = enclosing;
+    while (box != null && !(box.look.isContainer && isIt(box.look))) {
+      box = box.enclosing;
+    }
+    return box;
+  }
 
-  /// Tells the boxes inside how wide this one is, before they are laid out.
-  void offerWidth(double width) {
-    if (look.style.container == null || _innerWidth == width) return;
+  /// The inner size that the boxes inside can ask about.
+  double? _innerWidth, _innerHeight;
+
+  /// Whether a length of this box follows the size of a container.
+  bool _asksSizes = false;
+
+  @override
+  double? get containerWidth {
+    _asksSizes = true;
+    return _container((Look _) => true)?._innerWidth;
+  }
+
+  @override
+  double? get containerHeight {
+    _asksSizes = true;
+    return _container((Look look) => look.containsHeight)?._innerHeight;
+  }
+
+  /// Tells the boxes inside how large this one is, before they are laid out.
+  /// Null stands for a height that follows them.
+  void offerSize(double width, double? height) {
+    if (!look.isContainer || _innerWidth == width && _innerHeight == height) {
+      return;
+    }
     _innerWidth = width;
+    _innerHeight = height;
     _visitStyled(this, (RenderStyledBox box) {
-      if (box._asksContainer && box._look != null) box.restyle();
+      if (box._look == null || !box._asksContainer && !box._asksSizes) return;
+      box.restyle();
+      if (box._asksSizes) box._forgetUpwards();
     });
   }
 
@@ -478,6 +582,9 @@ class RenderStyledBox extends RenderBox
       return;
     }
     _update(everything: everything);
+    for (final RenderBox? child in <RenderBox?>[firstChild, lastChild]) {
+      if (child is RenderStyledBox && child._piece != null) child.restyle();
+    }
   }
 
   /// Breaks and measures all text again with the faces that are there now.
@@ -516,16 +623,17 @@ class RenderStyledBox extends RenderBox
         (plain.animation?.frames.isNotEmpty ?? false)) {
       plain = (_motion ??= Motion(this)).show(
         plain,
-        text.under(plain, surroundings),
+        text.under(plain, surroundings, sizes: this),
         isNew: before == null || place == null,
       );
     }
     final Flow flow = _flowOf(plain, around);
     final Look after = Look(
-      plain,
+      flow == Flow.contents ? _handingOn : plain,
       text.under(
         plain,
         surroundings,
+        sizes: this,
         resets:
             flow == Flow.inlineBlock ||
             flow == Flow.inlineFlex ||
@@ -534,20 +642,48 @@ class RenderStyledBox extends RenderBox
       ),
       surroundings,
       flow,
+      sizes: this,
     );
     _look = after;
+    if ((before?.blursBackdrop ?? false) != after.blursBackdrop) {
+      markNeedsCompositingBitsUpdate();
+    }
     StackPainter.noteInk(after.style);
     if (place != null) loadFills(after.style, markNeedsPaint);
     if (before != null) _react(before, after, everything: everything);
     return after;
   }
 
+  /// All that is left of the own look of a box that hands on its children.
+  static const a.BoxStyle _handingOn = a.BoxStyle(
+    display: a.BoxDisplay.contents,
+  );
+
   a.BoxStyle _cascade(Surroundings around) {
+    if (_piece case final PieceLook piece) {
+      final String? text = piece.textWhere(
+        (a.BoxWhen when) => _holds(when, around),
+      );
+      if (text == null) return const a.BoxStyle(display: a.BoxDisplay.none);
+      _write(text);
+    }
     a.BoxStyle style = _stack(_layers, around);
     if (style.cursor == null && _setup.speech.link != null) {
       style = style.under(const a.BoxStyle(cursor: a.BoxCursor.pointer));
     }
     return style;
+  }
+
+  /// Gives a piece its text, which can change within a layout.
+  void _write(String text) {
+    final RenderBox? run = firstChild;
+    if (run is! RenderTextRun || run.text == text) return;
+    if (_isArranging) {
+      run._text = text;
+      _forgetUpwards();
+    } else {
+      run.text = text;
+    }
   }
 
   /// [style] with the layers that apply to this box now.
@@ -584,7 +720,11 @@ class RenderStyledBox extends RenderBox
       a.BoxDisplay.flex => Flow.flex,
       a.BoxDisplay.inlineFlex => Flow.inlineFlex,
       a.BoxDisplay.grid => Flow.grid,
+      a.BoxDisplay.contents when isControl => Flow.none,
+      a.BoxDisplay.contents =>
+        parent is RenderStyledBox ? Flow.contents : Flow.block,
       a.BoxDisplay.none => Flow.none,
+      null when _setup.lines != null => Flow.block,
       null when isControl => Flow.inlineBlock,
       null => switch (tag.layout) {
         a.BoxLayoutKind.block => Flow.block,
@@ -606,11 +746,8 @@ class RenderStyledBox extends RenderBox
   }
 
   /// Whether the box is an item of a flex box or a grid.
-  bool get isItem => switch (parent) {
-    final RenderStyledBox around => switch (around.look.flow) {
-      Flow.flex || Flow.inlineFlex || Flow.grid => true,
-      _ => false,
-    },
+  bool get isItem => switch (host?.look.flow) {
+    Flow.flex || Flow.inlineFlex || Flow.grid => true,
     _ => false,
   };
 
@@ -635,9 +772,6 @@ class RenderStyledBox extends RenderBox
           before.style.layer != after.style.layer) {
         paintEpoch++;
       }
-      if (before.blursBackdrop != after.blursBackdrop) {
-        markNeedsCompositingBitsUpdate();
-      }
       markNeedsPaint();
       if (before.text.visible != after.text.visible) {
         markNeedsSemanticsUpdate();
@@ -660,6 +794,9 @@ class RenderStyledBox extends RenderBox
             child.restyle(everything: true);
           } else if (child._look != null) {
             child._update();
+            if (child.look.flow == Flow.contents) {
+              _visitInheriting(child, everything: false);
+            }
           }
         case RenderTextRun():
           child.markNeedsPaint();
@@ -756,7 +893,19 @@ class RenderStyledBox extends RenderBox
   bool get hugsContent => tag == a.BoxTag.button || _setup.isField;
 
   /// Content that is lower than the box sits in the middle of it.
-  bool get centersContent => hugsContent;
+  bool get centersContent => hugsContent && _setup.lines == null && !isSelect;
+
+  bool get isSelect => _setup.name == 'select';
+
+  /// The height inside where the content does not decide it.
+  double? get ownHeight => switch (_setup.lines) {
+    _ when look.containsHeight => 0,
+    null => null,
+    final int lines => lines * look.text.lineHeight,
+  };
+
+  /// The height that the text of a field with several lines fills at least.
+  double leastHeight = 0;
 
   /// Margins inside stay inside.
   bool get opensContext {
@@ -765,7 +914,7 @@ class RenderStyledBox extends RenderBox
         look.flow != Flow.block ||
         look.leavesFlow ||
         look.scrolls ||
-        look.style.container != null ||
+        look.isContainer ||
         hugsContent) {
       return true;
     }
@@ -823,6 +972,15 @@ class RenderStyledBox extends RenderBox
     return boxes;
   }
 
+  /// The children, with those of a box that only hands them on in its place.
+  List<RenderBox> get flowBoxes => <RenderBox>[
+    for (final RenderBox child in childBoxes)
+      if (child is RenderStyledBox && child.look.flow == Flow.contents)
+        ...child.flowBoxes
+      else
+        child,
+  ];
+
   /// How far a details box is open, from 0 to 1.
   double get foldShare => _foldShare;
   double _foldShare = 1;
@@ -835,9 +993,15 @@ class RenderStyledBox extends RenderBox
   List<Unit> get units => _units ??= _readUnits();
 
   List<Unit> _readUnits() {
-    final List<RenderBox> children = childBoxes;
+    final List<RenderBox> children = flowBoxes;
     if (_setup.isField) {
-      return <Unit>[SlabUnit(ForeignSlab(children.single, look))];
+      return <Unit>[
+        SlabUnit(
+          _setup.lines == null
+              ? ForeignSlab(children.single, look)
+              : AreaSlab(children.single, this),
+        ),
+      ];
     }
     if (tag == a.BoxTag.details && _foldShare < 1) {
       final int summary = children.indexWhere(
@@ -927,7 +1091,7 @@ class RenderStyledBox extends RenderBox
       run.clear();
     }
 
-    for (final RenderBox child in childBoxes) {
+    for (final RenderBox child in flowBoxes) {
       switch (child) {
         case RenderTextRun():
           run.add(child);
@@ -985,6 +1149,7 @@ class RenderStyledBox extends RenderBox
     _isStale = true;
     _plain = null;
     _listParts();
+    if (_setup.isModal) _tellModal();
     if (_setup.groups.isNotEmpty && _states.isNotEmpty) _tellAskers();
   }
 
@@ -998,6 +1163,7 @@ class RenderStyledBox extends RenderBox
     super.detach();
     _isTold = false;
     _listParts();
+    if (_setup.isModal) _tellModal();
     if (_setup.groups.isNotEmpty && _states.isNotEmpty) _tellAskers();
   }
 
@@ -1095,7 +1261,7 @@ class RenderStyledBox extends RenderBox
   static void _number(RenderObject from) {
     if (from is RenderStyledBox) {
       from.order = _count++;
-      numberItems(from.childBoxes);
+      if (from.look.flow != Flow.contents) numberItems(from.flowBoxes);
     }
     from.visitChildren(_number);
   }
@@ -1108,7 +1274,12 @@ class RenderStyledBox extends RenderBox
     },
   };
 
-  void _clearChildren({
+  /// Takes away the places of the children. Those that only hand on their own
+  /// children lie at [at] without a size.
+  void _clearChildren(
+    Object stamp,
+    Offset at,
+    RenderStyledBox holder, {
     Set<RenderStyledBox> except = const <RenderStyledBox>{},
   }) {
     RenderBox? child = firstChild;
@@ -1121,6 +1292,13 @@ class RenderStyledBox extends RenderBox
           continue;
         }
         child.place = null;
+        if (child._look?.flow == Flow.contents) {
+          child
+            ..place = Place(stamp, holder, at, Size.zero)
+            ..fragment = null
+            ..inlineLines = null
+            .._clearChildren(stamp, at, holder, except: except);
+        }
       }
       child = data.nextSibling;
     }
@@ -1143,7 +1321,7 @@ class RenderStyledBox extends RenderBox
       return true;
     }
     final FaceMeasures face = look.text.face.measures;
-    for (final RenderBox child in box.childBoxes) {
+    for (final RenderBox child in box.flowBoxes) {
       if (child is RenderTextRun) continue;
       if (child is! RenderStyledBox) return true;
       final Look own = child.look;
@@ -1170,12 +1348,17 @@ class RenderStyledBox extends RenderBox
       ..fragment = item
       ..inlineLines = null;
     loadFills(look.style, markNeedsPaint);
-    if (look.style.container != null && _innerWidth != item.innerWidth) {
+    if (look.isContainer) {
       _arranging++;
-      offerWidth(item.innerWidth);
+      offerSize(
+        item.innerWidth,
+        look.containsHeight
+            ? math.max(0, item.height - item.frame.along)
+            : null,
+      );
       _arranging--;
     }
-    _clearChildren();
+    _clearChildren(item, at, this);
     _settleInside(item, at, this);
   }
 
@@ -1226,8 +1409,7 @@ class RenderStyledBox extends RenderBox
       RenderStyledBox? box = owner;
       while (box != null && framed[box] == false) {
         grow(box, rect);
-        final RenderObject? around = box.parent;
-        box = around is RenderStyledBox ? around : null;
+        box = box.host;
       }
     }
 
@@ -1249,7 +1431,12 @@ class RenderStyledBox extends RenderBox
         ..inlineOrigin = at;
     }
     for (final RenderStyledBox box in inline.keys) {
-      box._clearChildren(except: inline.keys.toSet());
+      box._clearChildren(
+        lines,
+        box.place!.origin,
+        holder,
+        except: inline.keys.toSet(),
+      );
     }
     for (final MapEntry<RenderBox, Rect> entry in reach.entries) {
       (entry.key.parentData! as StyledParentData).place = Place(
@@ -1365,11 +1552,30 @@ class RenderStyledBox extends RenderBox
     return shared.paintedOffset(child) - shared.paintedOffset(this);
   }
 
+  @override
+  Rect get semanticBounds {
+    if (look.flow != Flow.contents) return super.semanticBounds;
+    Rect? bounds;
+    for (final RenderBox child in childBoxes) {
+      if (placeOf(child) == null) continue;
+      final Rect part = MatrixUtils.transformRect(
+        child.getTransformTo(this),
+        child.semanticBounds,
+      );
+      bounds = bounds?.expandToInclude(part) ?? part;
+    }
+    return bounds ?? Rect.zero;
+  }
+
   /// Turns, zooms and shifts, against the corner of the border box.
   Matrix4? get matrix => matrixOf(this);
 
   @override
   void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    if (child is RenderStyledBox && child._setup.floats && !_isRoot) {
+      _leaveFor(child, transform);
+      return;
+    }
     if (_isRoot) {
       if (matrix case final Matrix4 own) {
         final Offset corner = borderBox.topLeft;
@@ -1384,6 +1590,21 @@ class RenderStyledBox extends RenderBox
     if (child is RenderStyledBox) {
       if (child.matrix case final Matrix4 own) transform.multiply(own);
     }
+  }
+
+  /// What lies over the page does not turn or shift with the boxes around it.
+  void _leaveFor(RenderStyledBox child, Matrix4 transform) {
+    RenderStyledBox root = this;
+    while (!root._isRoot && root.enclosing != null) {
+      root = root.enclosing!;
+    }
+    final Matrix4 back = getTransformTo(root);
+    if (back.invert() == 0) {
+      transform.setZero();
+      return;
+    }
+    transform.multiply(back);
+    root.applyPaintTransform(child, transform);
   }
 
   @override
@@ -1521,7 +1742,7 @@ class RenderStyledBox extends RenderBox
   bool get isRepaintBoundary => _movesAlone;
   bool _movesAlone = false;
   set movesAlone(bool value) {
-    if (_movesAlone == value || value && !stacks) return;
+    if (_movesAlone == value || value && (!stacks || look.blends)) return;
     _movesAlone = value;
     markNeedsCompositingBitsUpdate();
     if (parent != null) parent!.markNeedsPaint();
@@ -1682,11 +1903,22 @@ class RenderStyledBox extends RenderBox
 
   @override
   void visitChildrenForSemantics(RenderObjectVisitor visitor) {
-    if (_setup.inert || _setup.speech.words.hidden) return;
+    if (_setup.inert || _setup.speech.words.hidden || _piece != null) return;
     if (namesItself(this)) return;
+    final RenderStyledBox? modal = this.modal;
+    final bool isWay = modal != null && modal != this && _holdsBox(this, modal);
     for (final RenderBox child in childBoxes) {
-      if (placeOf(child) != null && !isFoldedAway(child)) visitor(child);
+      if (placeOf(child) == null || isFoldedAway(child)) continue;
+      if (!isWay || _holdsBox(child, modal)) visitor(child);
     }
+  }
+
+  static bool _holdsBox(RenderObject around, RenderStyledBox box) {
+    RenderObject? node = box;
+    while (node != null && node != around) {
+      node = node.parent;
+    }
+    return node != null;
   }
 
   /// Whether [child] is in the part of a details box that is closed.
@@ -1716,6 +1948,12 @@ class RenderTextRun extends RenderBox {
     markNeedsLayout();
     markNeedsSemanticsUpdate();
   }
+
+  /// Whether it is the text of a piece, which nobody reads or selects.
+  bool get isSign => switch (parent) {
+    final RenderStyledBox around => around.setup.piece != null,
+    _ => false,
+  };
 
   /// What a screen reader says for this and the text that follows it.
   String spoken = '';

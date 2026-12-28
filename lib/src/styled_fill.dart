@@ -227,9 +227,9 @@ class FillPainter {
         canvas,
         tile,
         fill.paths,
-        fill.grid,
-        fill.stroke,
-        inkOf(fill.color, look.text.color),
+        Size.square(fill.grid),
+        stroke: fill.stroke,
+        color: inkOf(fill.color, look.text.color),
       );
       canvas.restore();
       return;

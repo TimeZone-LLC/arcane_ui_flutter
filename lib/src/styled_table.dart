@@ -81,7 +81,7 @@ _Table _read(RenderStyledBox box) {
     to.add(_Row(row, group));
   }
 
-  for (final RenderBox child in box.childBoxes) {
+  for (final RenderBox child in box.flowBoxes) {
     if (child is! RenderStyledBox) continue;
     final Flow flow = child.look.flow;
     if (flow == Flow.none) continue;
@@ -96,7 +96,7 @@ _Table _read(RenderStyledBox box) {
         a.BoxTag.tfoot => foot,
         _ => body,
       };
-      for (final RenderBox row in child.childBoxes) {
+      for (final RenderBox row in child.flowBoxes) {
         if (row is! RenderStyledBox || row.look.flow == Flow.none) continue;
         addRow(to, row, child);
       }
@@ -116,7 +116,7 @@ _Table _read(RenderStyledBox box) {
   }
   for (final (int r, _Row row) in table.rows.indexed) {
     int c = 0;
-    for (final RenderBox child in row.box.childBoxes) {
+    for (final RenderBox child in row.box.flowBoxes) {
       if (child is! RenderStyledBox || child.look.flow == Flow.none) continue;
       while (taken[(r, c)] ?? false) {
         c++;
@@ -501,8 +501,10 @@ Fragment _lowered(Fragment cell, double by) {
 /// that is the end of its content.
 double? _baseOf(_Cell cell) {
   final Fragment tried = cell.fragment!;
-  final a.LineSeat seat = cell.box.look.style.lineSeat ?? a.LineSeat.baseline;
-  if (seat != a.LineSeat.baseline) return null;
+  if (cell.box.look.style.lineSeat
+      case a.LineSeat.top || a.LineSeat.middle || a.LineSeat.bottom) {
+    return null;
+  }
   if (tried.firstBaseline != null) return tried.firstBaseline;
   return tried.children.isEmpty && tried.lines == null
       ? null
@@ -660,7 +662,9 @@ Fragment arrangeTable(RenderStyledBox box, Space space) {
         a.LineSeat.top => 0,
         a.LineSeat.middle => free / 2,
         a.LineSeat.bottom => free,
-        a.LineSeat.baseline => switch (_baseOf(cell)) {
+        a.LineSeat.baseline ||
+        a.LineSeat.raised ||
+        a.LineSeat.lowered => switch (_baseOf(cell)) {
           null => 0,
           final double base => math.max(0, row.baseline - base),
         },

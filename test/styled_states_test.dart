@@ -336,4 +336,179 @@ void main() {
       expect(await at(499), <double>[20, 40, 20]);
     });
   });
+
+  testWidgets('a box follows pictures, drawings and fields inside it', (
+    WidgetTester tester,
+  ) async {
+    const List<String> parts = <String>['part'];
+    const List<a.BoxStyle> styles = <a.BoxStyle>[
+      a.BoxStyle(
+        display: a.BoxDisplay.block,
+        width: a.Length.px(30),
+        height: a.Length.px(10),
+      ),
+    ];
+    const a.BoxSemantics wrong = a.BoxSemantics(invalid: true);
+    final TestGesture mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: const Offset(300, 200));
+    for (final (a.Widget part, a.BoxState state) in <(a.Widget, a.BoxState)>[
+      (
+        const a.StyledImage('none.png', alt: '', groups: parts, styles: styles),
+        a.BoxState.hovered,
+      ),
+      (
+        const a.StyledDrawing(<String>[], groups: parts, styles: styles),
+        a.BoxState.hovered,
+      ),
+      (
+        const a.StyledField(groups: parts, styles: styles, semantics: wrong),
+        a.BoxState.invalid,
+      ),
+      (
+        const a.StyledSelect(
+          items: <a.SelectItem>[],
+          value: '',
+          groups: parts,
+          styles: styles,
+          semantics: wrong,
+        ),
+        a.BoxState.invalid,
+      ),
+    ]) {
+      await mouse.moveTo(const Offset(300, 200));
+      await pumpBoxes(tester, <a.Widget>[
+        a.StyledBox(
+          id: 'around',
+          styles: <a.BoxStyle>[
+            _low,
+            a.BoxStyle(
+              on: <a.BoxOn>[a.BoxOn(a.BoxWhen.inside('part', state), _high)],
+            ),
+          ],
+          children: <a.Widget>[part],
+        ),
+      ]);
+      if (state == a.BoxState.hovered) {
+        expect(areaOf(tester, 'around').height, 20);
+        await mouse.moveTo(const Offset(5, 5));
+        await tester.pump();
+      }
+      expect(areaOf(tester, 'around').height, 40, reason: '$part');
+    }
+  });
+
+  testWidgets('a piece follows the states of its box', (
+    WidgetTester tester,
+  ) async {
+    a.StyledBox box({required bool selected}) => a.StyledBox(
+      id: 'box',
+      semantics: a.BoxSemantics(selected: selected),
+      styles: const <a.BoxStyle>[
+        a.BoxStyle(
+          before: a.BoxPiece(
+            a.BoxStyle(
+              display: a.BoxDisplay.block,
+              height: a.Length.px(20),
+              on: <a.BoxOn>[a.BoxOn(a.BoxWhen.selected, _high)],
+            ),
+          ),
+        ),
+      ],
+    );
+    await pumpBoxes(tester, <a.Widget>[box(selected: false)]);
+    expect(areaOf(tester, 'box').height, 20);
+    await pumpBoxes(tester, <a.Widget>[box(selected: true)]);
+    expect(areaOf(tester, 'box').height, 40);
+  });
+
+  testWidgets('a piece is there under each condition that brings it', (
+    WidgetTester tester,
+  ) async {
+    Future<Size> sizeWith({bool selected = false, bool invalid = false}) async {
+      await pumpBoxes(tester, <a.Widget>[
+        a.StyledBox(
+          id: 'box',
+          semantics: a.BoxSemantics(selected: selected, invalid: invalid),
+          styles: const <a.BoxStyle>[
+            a.BoxStyle(
+              display: a.BoxDisplay.inlineBlock,
+              on: <a.BoxOn>[
+                a.BoxOn(
+                  a.BoxWhen.selected,
+                  a.BoxStyle(before: a.BoxPiece(a.BoxStyle(), text: 'Chosen')),
+                ),
+                a.BoxOn(
+                  a.BoxWhen.invalid,
+                  a.BoxStyle(
+                    before: a.BoxPiece(
+                      a.BoxStyle(
+                        display: a.BoxDisplay.block,
+                        height: a.Length.px(40),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ]);
+      return areaOf(tester, 'box').size;
+    }
+
+    expect(await sizeWith(), Size.zero);
+    final Size words = await sizeWith(selected: true);
+    expect(words.width, greaterThan(20));
+    expect(await sizeWith(invalid: true), const Size(0, 40));
+    expect(
+      await sizeWith(selected: true, invalid: true),
+      Size(words.width, 40),
+    );
+  });
+
+  testWidgets('a mixed box is not a checked one', (WidgetTester tester) async {
+    for (final (bool mixed, double height) in const <(bool, double)>[
+      (false, 40),
+      (true, 20),
+    ]) {
+      await pumpBoxes(tester, <a.Widget>[
+        a.StyledBox(
+          id: 'box',
+          semantics: a.BoxSemantics(checked: true, mixed: mixed),
+          styles: const <a.BoxStyle>[
+            _low,
+            a.BoxStyle(on: <a.BoxOn>[a.BoxOn(a.BoxWhen.checked, _high)]),
+          ],
+        ),
+      ]);
+      expect(areaOf(tester, 'box').height, height);
+    }
+  });
+
+  testWidgets('shares of a container follow its size', (
+    WidgetTester tester,
+  ) async {
+    Future<void> show(double width) => pumpBoxes(tester, const <a.Widget>[
+      a.StyledBox(
+        styles: <a.BoxStyle>[
+          a.BoxStyle(container: '', width: a.Length.percent(50)),
+        ],
+        children: <a.Widget>[
+          a.StyledBox(
+            id: 'part',
+            styles: <a.BoxStyle>[
+              a.BoxStyle(width: a.Length.cqw(50), height: a.Length.cqw(10)),
+            ],
+          ),
+        ],
+      ),
+    ], size: Size(width, 300));
+    for (final double width in const <double>[400, 800, 400]) {
+      await show(width);
+      expect(areaOf(tester, 'part').size, Size(width / 4, width / 20));
+    }
+  });
 }

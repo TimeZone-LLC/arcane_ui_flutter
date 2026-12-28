@@ -44,6 +44,35 @@ Matrix4? matrixOf(RenderStyledBox box) {
   return matrix.isIdentity() ? null : matrix;
 }
 
+/// The shape that a box shows in, against its corner, or null for all of it.
+Path? clipPathOf(RenderStyledBox box) {
+  final Look look = box.look;
+  final Size size = box.place!.size;
+  switch (look.clip) {
+    case a.InsetClip(:final a.Insets edges):
+      final double left = look.lengthOr(edges.left, size.width);
+      final double top = look.lengthOr(edges.top, size.height);
+      final double right = size.width - look.lengthOr(edges.right, size.width);
+      final double bottom =
+          size.height - look.lengthOr(edges.bottom, size.height);
+      final Path path = Path();
+      if (left < right && top < bottom) {
+        path.addRect(Rect.fromLTRB(left, top, right, bottom));
+      }
+      return path;
+    case a.PolygonClip(:final List<a.Shift> points):
+      return Path()..addPolygon(<Offset>[
+        for (final a.Shift point in points)
+          Offset(
+            look.lengthOr(point.x, size.width),
+            look.lengthOr(point.y, size.height),
+          ),
+      ], true);
+    case a.NoClip() || null:
+      return null;
+  }
+}
+
 /// The part of a box that shows its content, against its corner. An axis that
 /// lets content out reaches without an end.
 RRect clipOf(RenderStyledBox box) {

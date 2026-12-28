@@ -907,11 +907,15 @@ class _Collector {
   void add(RenderBox child, Look around) {
     switch (child) {
       case RenderTextRun():
-        _addText(child, around.text);
+        _addText(child, child.look);
       case RenderStyledBox():
         final Look look = child.look;
         if (look.flow == Flow.none) return;
-        if (look.leavesFlow) {
+        if (look.flow == Flow.contents) {
+          for (final RenderBox inner in child.childBoxes) {
+            add(inner, look);
+          }
+        } else if (look.leavesFlow) {
           bits.add(LooseBit(child));
         } else if (look.flow == Flow.inline && child.content == null) {
           bits.add(OpenBit(child));

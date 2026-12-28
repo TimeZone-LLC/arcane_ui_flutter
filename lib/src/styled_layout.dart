@@ -441,17 +441,31 @@ Fragment arrangeBox(RenderStyledBox box, Space space) {
   final Sides frame = padding + border;
   final double width = borderWidth(box, space, frame.across);
   final double innerWidth = width - frame.across;
-  box.offerWidth(innerWidth);
-
-  final double? height = borderHeight(look, space, width: width);
+  final double? given = borderHeight(look, space, width: width);
+  final double? own = box.ownHeight;
+  final double? height =
+      given ??
+      (own == null
+          ? null
+          : math.max(
+              math.max(
+                clampHeight(own + frame.along, look, space.height),
+                space.minHeight,
+              ),
+              frame.along,
+            ));
+  box.offerSize(
+    innerWidth,
+    look.containsHeight ? math.max(0, height! - frame.along) : null,
+  );
   final Fragment into = Fragment(box, look, width)
     ..padding = padding
     ..border = border
     ..innerWidth = innerWidth
     ..innerHeight =
-        height == null || (space.fixedHeight != null && !space.definite)
+        given == null || (space.fixedHeight != null && !space.definite)
         ? null
-        : math.max(0, height - frame.along);
+        : math.max(0, given - frame.along);
   final a.BoxStyle style = look.style;
   if (space.height == null &&
       space.fixedHeight == null &&
@@ -482,8 +496,10 @@ Fragment arrangeBox(RenderStyledBox box, Space space) {
       (style.height == null ||
           look.length(style.height, space.height) == null) &&
       !look.scrolls &&
+      own == null &&
       style.minHeight == null;
 
+  box.leastHeight = settled ?? 0;
   double content;
   switch (look.flow) {
     case Flow.flex || Flow.inlineFlex:
@@ -788,16 +804,15 @@ void settleLoose(Fragment into, {required bool everything}) {
   final double height = into.height - into.border.along;
   while (waiting.isNotEmpty) {
     final Loose item = waiting.removeAt(0);
-    if (item.box.look.position == a.BoxPosition.fixed && !everything) {
+    final RenderBox? source = into.source;
+    final bool isRoot = source is RenderStyledBox && source.isRoot;
+    final bool isFixed = item.box.look.position == a.BoxPosition.fixed;
+    // What lies over the page refers to the window, whatever turns around it.
+    if (isFixed && !(item.box.setup.floats ? isRoot : everything)) {
       into.loose.add(item);
       continue;
     }
-    final RenderBox? source = into.source;
-    final bool fixed =
-        item.box.look.position == a.BoxPosition.fixed &&
-        source is RenderStyledBox &&
-        source.isRoot;
-    final Size frame = fixed
+    final Size frame = isFixed && isRoot
         ? source.fixedFrame ?? Size(width, height)
         : Size(width, height);
     final (Fragment child, double x, double y) = arrangeLoose(
@@ -1069,13 +1084,16 @@ class ForeignSlab implements Slab {
   }
 
   @override
-  Fragment arrange(Space space) {
-    final BoxConstraints constraints = BoxConstraints(
+  Fragment arrange(Space space) => _lay(
+    BoxConstraints(
       minWidth: space.fixedWidth ?? 0,
       maxWidth: space.fixedWidth ?? math.max(0, space.width),
       minHeight: space.fixedHeight ?? 0,
       maxHeight: space.fixedHeight ?? double.infinity,
-    );
+    ),
+  );
+
+  Fragment _lay(BoxConstraints constraints) {
     source.layout(constraints, parentUsesSize: true);
     final Size size = source.size;
     final double? base = _baselineOf(source);
@@ -1085,6 +1103,21 @@ class ForeignSlab implements Slab {
       ..firstBaseline = base
       ..lastBaseline = base;
   }
+}
+
+/// The text of a field with several lines, which fills it and can be larger.
+class AreaSlab extends ForeignSlab {
+  AreaSlab(RenderBox source, this.box) : super(source, box.look);
+  final RenderStyledBox box;
+
+  @override
+  Fragment arrange(Space space) => _lay(
+    BoxConstraints(
+      minWidth: space.width,
+      maxWidth: look.text.wraps ? space.width : double.infinity,
+      minHeight: box.leastHeight,
+    ),
+  );
 }
 
 /// Several blocks that a widget does not name, such as the part of a details
@@ -1201,7 +1234,7 @@ Range widthsOf(RenderStyledBox box, {bool sharesCount = true}) {
     }
     return Range(width + frame, width + frame);
   }
-  if (look.style.container != null) return Range(frame, frame);
+  if (look.isContainer) return Range(frame, frame);
   if (look.flow == Flow.table) {
     // Reading the table settles the lines that its cells share.
     final Range inner = widthsOfTable(box, look, sharesCount: sharesCount);

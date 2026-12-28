@@ -1,5 +1,6 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/styled_layout.dart';
+import 'package:arcane_ui_flutter/src/styled_look.dart';
 import 'package:arcane_ui_flutter/src/styled_node.dart';
 import 'package:arcane_ui_flutter/src/styled_place.dart';
 import 'package:arcane_ui_flutter/src/styled_select.dart';
@@ -70,12 +71,14 @@ class _Finder {
   final Offset position;
 
   RenderObject? findStack(RenderStyledBox box, Offset at) {
-    if (box.look.style.clipped ?? false) return null;
+    if (clipPathOf(box)?.contains(at) == false) return null;
     final StackPlan plan = StackPlan.of(box);
     for (final RenderStyledBox child in plan.above.reversed) {
       if (_findEntry(box, at, child) case final RenderObject found) {
         return found;
       }
+      // A press beside a dialog is one on the dialog, as in a browser.
+      if (child.setup.isModal) return child;
     }
     if (_findInside(box, at) case final RenderObject found) return found;
     for (final RenderStyledBox child in plan.below.reversed) {
@@ -118,6 +121,7 @@ class _Finder {
 
   static bool _catches(RenderStyledBox box) {
     if (!box.look.text.visible || !box.look.text.catchesPointer) return false;
+    if (box.isBlocked) return false;
     RenderObject? node = box;
     while (node is RenderStyledBox) {
       if (node.setup.inert) return false;
@@ -215,7 +219,10 @@ class _Finder {
     for (final TextPiece text in lines.texts.reversed) {
       if (layeredAround(text.owner) != layer) continue;
       if (!text.rect.contains(at)) continue;
-      final RenderStyledBox box = text.owner ?? holder;
+      final RenderStyledBox? around = RenderStyledBox.enclosingOf(text.bit.run);
+      final RenderStyledBox box = around?.look.flow == Flow.contents
+          ? around!
+          : text.owner ?? holder;
       if (!_catches(box)) continue;
       box.isOverText = canPick(box);
       return box;
@@ -260,6 +267,7 @@ MouseCursor cursorOf(RenderStyledBox box) => switch (box.look.text.cursor) {
   a.BoxCursor.grabbing => SystemMouseCursors.grabbing,
   a.BoxCursor.notAllowed => SystemMouseCursors.forbidden,
   a.BoxCursor.zoomIn => SystemMouseCursors.zoomIn,
+  a.BoxCursor.zoomOut => SystemMouseCursors.zoomOut,
   a.BoxCursor.move => SystemMouseCursors.move,
   a.BoxCursor.crosshair => SystemMouseCursors.precise,
   a.BoxCursor.resizeColumn => SystemMouseCursors.resizeColumn,

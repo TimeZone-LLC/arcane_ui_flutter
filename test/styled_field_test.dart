@@ -177,6 +177,38 @@ void main() {
       expect(notes.last, 'sent Ada');
     });
 
+    testWidgets('has its text selected by the focus, or keeps the caret', (
+      WidgetTester tester,
+    ) async {
+      late a.PageWindow window;
+      await pumpBoxes(tester, <a.Widget>[
+        Peek((a.PageWindow found) => window = found),
+        field(value: 'Ada'),
+      ]);
+      TextEditingValue shown() => tester
+          .widget<EditableText>(find.byType(EditableText))
+          .controller
+          .value;
+      Future<void> focus({required bool selects}) async {
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        window.focus('field', selects: selects);
+        await tester.pump();
+      }
+
+      await focus(selects: true);
+      expect(shown().selection.textInside('Ada'), 'Ada');
+      tester
+          .widget<EditableText>(find.byType(EditableText))
+          .controller
+          .selection = const TextSelection.collapsed(
+        offset: 1,
+      );
+      await focus(selects: false);
+      expect(shown().selection, const TextSelection.collapsed(offset: 1));
+      expect(notes.last, 'focus true');
+    });
+
     testWidgets('keeps what is typed over an older text of the app', (
       WidgetTester tester,
     ) async {

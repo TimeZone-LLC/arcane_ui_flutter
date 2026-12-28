@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:arcane_ui_flutter/src/styled_box.dart';
 import 'package:arcane_ui_flutter/src/styled_layout.dart';
+import 'package:arcane_ui_flutter/src/styled_look.dart';
 import 'package:arcane_ui_flutter/src/styled_node.dart';
 import 'package:arcane_ui_flutter/src/styled_page.dart';
 import 'package:arcane_ui_flutter/src/styled_path.dart';
@@ -218,6 +219,7 @@ class _ImageHostState extends State<ImageHost> with TickerProviderStateMixin {
     if (image.width case final double width)
       a.BoxStyle(width: a.Length.px(width)),
     ...image.styles,
+    ?movingStyle(image.moving),
   ];
 
   @override
@@ -259,6 +261,8 @@ class _ImageHostState extends State<ImageHost> with TickerProviderStateMixin {
         tag: a.BoxTag.span,
         name: 'img',
         styles: _styles,
+        groups: image.groups,
+        id: image.id,
         content: _content,
         speech: BoxSpeech(alt: image.alt),
         surroundings: InsideStyled.of(context) ? null : surroundingsOf(context),
@@ -272,11 +276,11 @@ class _Drawing implements Replaced {
   final a.StyledDrawing drawing;
 
   @override
-  double get width => drawing.size;
+  double get width => drawing.width ?? drawing.size;
   @override
-  double get height => drawing.size;
+  double get height => drawing.height ?? drawing.size;
   @override
-  double? get ratio => 1;
+  double? get ratio => width > 0 && height > 0 ? width / height : null;
   @override
   bool get keepsSize => false;
 
@@ -289,9 +293,16 @@ class _Drawing implements Replaced {
       context.canvas,
       rect,
       drawing.paths,
-      drawing.grid,
-      drawing.stroke,
-      box.look.text.color,
+      Size(drawing.grid, drawing.gridHeight ?? drawing.grid),
+      circles: drawing.circles,
+      stroke: drawing.stroke,
+      color: box.look.text.color,
+      ends: drawing.ends,
+      corners: drawing.corners,
+      fill: switch (drawing.fill) {
+        null => null,
+        final a.Color fill => inkOf(fill, box.look.text.color),
+      },
     );
     context.canvas.restore();
   }
@@ -312,8 +323,8 @@ class _DrawingHostState extends State<DrawingHost>
 
   static List<a.BoxStyle> _sized(a.StyledDrawing drawing) => <a.BoxStyle>[
     a.BoxStyle(
-      width: a.Length.px(drawing.size),
-      height: a.Length.px(drawing.size),
+      width: a.Length.px(drawing.width ?? drawing.size),
+      height: a.Length.px(drawing.height ?? drawing.size),
     ),
     ...drawing.styles,
   ];
@@ -334,6 +345,7 @@ class _DrawingHostState extends State<DrawingHost>
       tag: a.BoxTag.span,
       name: 'svg',
       styles: _styles,
+      groups: widget.drawing.groups,
       content: _content,
       speech: const BoxSpeech(alt: ''),
       surroundings: InsideStyled.of(context) ? null : surroundingsOf(context),

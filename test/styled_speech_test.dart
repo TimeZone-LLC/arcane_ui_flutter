@@ -213,4 +213,84 @@ void main() {
     ]);
     expect(words, <String>['Settings', 'Settings']);
   });
+
+  testWidgets('a check box and a switch say how they stand', (
+    WidgetTester tester,
+  ) async {
+    a.StyledBox control(
+      a.BoxRole role,
+      String text, {
+      required bool checked,
+      bool mixed = false,
+    }) => a.StyledBox(
+      tag: a.BoxTag.button,
+      semantics: a.BoxSemantics(role: role, checked: checked, mixed: mixed),
+      children: <a.Widget>[a.TextRun(text)],
+    );
+    final List<SemanticsData> read = await readOf(tester, <a.Widget>[
+      control(a.BoxRole.checkbox, 'Mail', checked: true),
+      control(a.BoxRole.checkbox, 'All', checked: false, mixed: true),
+      control(a.BoxRole.toggle, 'Dark', checked: true),
+      control(a.BoxRole.toggle, 'Loud', checked: false),
+    ]);
+    expect(read.map((SemanticsData data) => data.label), <String>[
+      'Mail',
+      'All',
+      'Dark',
+      'Loud',
+    ]);
+    expect(
+      read.map((SemanticsData data) => data.flagsCollection.isChecked),
+      <CheckedState>[
+        CheckedState.isTrue,
+        CheckedState.mixed,
+        CheckedState.none,
+        CheckedState.none,
+      ],
+    );
+    expect(
+      read.map((SemanticsData data) => data.flagsCollection.isToggled),
+      <Tristate>[
+        Tristate.none,
+        Tristate.none,
+        Tristate.isTrue,
+        Tristate.isFalse,
+      ],
+    );
+  });
+
+  testWidgets('nobody hears the text that a style adds', (
+    WidgetTester tester,
+  ) async {
+    const List<a.BoxStyle> styles = <a.BoxStyle>[
+      a.BoxStyle(
+        before: a.BoxPiece(a.BoxStyle(), text: '>> '),
+        after: a.BoxPiece(a.BoxStyle(), text: ' <<'),
+      ),
+    ];
+    expect(
+      await wordsOf(tester, <a.Widget>[
+        a.StyledBox.text('Words', tag: a.BoxTag.p, styles: styles),
+        a.StyledBox.text('Go', tag: a.BoxTag.button, styles: styles),
+      ]),
+      <String>['Words', 'Go'],
+    );
+  });
+
+  testWidgets('text struck through and a search are read like any other', (
+    WidgetTester tester,
+  ) async {
+    expect(
+      await wordsOf(tester, <a.Widget>[
+        a.StyledBox(
+          tag: a.BoxTag.search,
+          children: <a.Widget>[
+            a.StyledBox.text('12', tag: a.BoxTag.s),
+            const a.TextRun(' now 9'),
+          ],
+        ),
+      ]),
+      <String>['12 now 9'],
+    );
+  });
 }

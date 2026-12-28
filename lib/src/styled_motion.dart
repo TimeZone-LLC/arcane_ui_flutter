@@ -81,7 +81,9 @@ class Motion {
 
   a.BoxStyle _follow(a.BoxStyle style, TextLook text, {required bool isNew}) {
     final List<a.BoxTransition> transitions =
-        style.transitions ?? const <a.BoxTransition>[];
+        box.surroundings.changesAtOnce || style.transitions == null
+        ? const <a.BoxTransition>[]
+        : style.transitions!;
     final Map<Blend, Object> before = _targets;
     final Map<Blend, Object> targets = <Blend, Object>{};
     a.BoxStyle shown = style;
@@ -171,7 +173,8 @@ class Motion {
   // Animation
 
   a.BoxStyle _animate(a.BoxStyle style, TextLook text, {required bool isNew}) {
-    final a.BoxAnimation? animation = style.animation?.frames.isEmpty ?? true
+    final a.BoxAnimation? animation =
+        style.scrollFade != null || (style.animation?.frames.isEmpty ?? true)
         ? null
         : style.animation;
     if (animation == null) {
@@ -247,7 +250,7 @@ class Motion {
         if (!blend.isIn(frame.style)) continue;
         final Object value = blend.read(
           frame.style,
-          text.under(frame.style, around),
+          text.under(frame.style, around, sizes: box),
         );
         if (frame.at <= at || frame.at <= 0) {
           before = frame.at;

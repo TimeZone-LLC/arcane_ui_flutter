@@ -1,5 +1,5 @@
 import 'package:arcane_ui/arcane_ui.dart' as a;
-import 'package:arcane_ui_flutter/src/styled_field.dart' show fieldLine;
+import 'package:arcane_ui_flutter/src/styled_field_line.dart' show fieldLine;
 import 'package:arcane_ui_flutter/src/styled_look.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/widgets.dart';

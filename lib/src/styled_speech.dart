@@ -20,9 +20,13 @@ class BoxSpeech {
     this.onFocus,
     this.onTap,
     this.hint,
+    this.value,
   });
   final a.BoxSemantics words;
   final String? link, alt, hint;
+
+  /// What a control holds, apart from its name.
+  final String? value;
   final bool isButton, isField, isRequired, isDisabled, canFocus;
   final bool? expanded;
 
@@ -33,6 +37,7 @@ class BoxSpeech {
     link,
     alt,
     hint,
+    value,
     isButton,
     isField,
     isRequired,
@@ -50,6 +55,7 @@ class BoxSpeech {
     words.selected,
     words.pressed,
     words.checked,
+    words.mixed,
     words.current,
     words.live,
     words.popup,
@@ -100,6 +106,11 @@ const Set<a.BoxRole> _liveRoles = <a.BoxRole>{
   a.BoxRole.log,
 };
 
+/// Whether a box keeps the reader inside until it goes away.
+bool _isDialog(RenderStyledBox box) =>
+    box.setup.speech.words.role == a.BoxRole.dialog ||
+    box.tag == a.BoxTag.dialog;
+
 bool _isLive(a.BoxSemantics words) =>
     words.live != null || _liveRoles.contains(words.role);
 
@@ -113,6 +124,7 @@ bool isOneThing(RenderStyledBox box) {
 
 bool isHidden(RenderStyledBox box) =>
     box.setup.inert ||
+    box.setup.piece != null ||
     box.setup.speech.words.hidden ||
     (box.setup.speech.alt?.isEmpty ?? false);
 
@@ -132,7 +144,7 @@ bool _isNode(RenderStyledBox box) {
       words.label != null ||
       words.labelledBy != null ||
       _isLive(words) ||
-      words.role == a.BoxRole.dialog ||
+      _isDialog(box) ||
       words.role == a.BoxRole.region ||
       speech.canFocus ||
       speech.onTap != null;
@@ -195,7 +207,7 @@ void describeBox(RenderStyledBox box, SemanticsConfiguration config) {
   }
   if (role == a.BoxRole.link) config.isLink = true;
   if (role == a.BoxRole.img || speech.alt != null) config.isImage = true;
-  if (role == a.BoxRole.dialog) {
+  if (_isDialog(box)) {
     config
       ..scopesRoute = true
       ..namesRoute = name != null;
@@ -211,8 +223,15 @@ void describeBox(RenderStyledBox box, SemanticsConfiguration config) {
   if (words.selected case final bool selected) config.isSelected = selected;
   if (words.current != null) config.isSelected = true;
   if (words.pressed case final bool pressed) config.isToggled = pressed;
-  if (words.checked case final bool checked) config.isChecked = checked;
+  if (words.mixed) {
+    config.isCheckStateMixed = true;
+  } else if (words.checked case final bool checked) {
+    role == a.BoxRole.toggle
+        ? config.isToggled = checked
+        : config.isChecked = checked;
+  }
   if (role == a.BoxRole.radio) config.isInMutuallyExclusiveGroup = true;
+  if (speech.value case final String value) config.value = value;
   if (words.range case final a.BoxRange range) {
     config.value = range.text ?? _figure(range.value);
     config.isSlider = role == a.BoxRole.slider;
@@ -290,6 +309,8 @@ void _collectText(RenderObject node, List<String> words) {
     case RenderTextRun(:final String text):
       final String shown = _collapsed(text).trim();
       if (shown.isNotEmpty) words.add(shown);
+    case RenderStyledBox() when node.setup.piece != null:
+      return;
     case RenderStyledBox() when node.setup.speech.words.label != null:
       words.add(node.setup.speech.words.label!);
     case _:
@@ -321,7 +342,7 @@ void tellWords(TextLines lines) {
   for (final Bit bit in lines.content.bits) {
     switch (bit) {
       case TextBit(:final RenderTextRun run):
-        if (!seen.add(run)) continue;
+        if (run.isSign || !seen.add(run)) continue;
         if (first == null) {
           first = run;
         } else if (run.spoken.isNotEmpty) {
@@ -331,7 +352,11 @@ void tellWords(TextLines lines) {
         words.write(_collapsed(run.text));
       case OpenBit(:final RenderStyledBox box) ||
           CloseBit(:final RenderStyledBox box):
-        if (_isNode(box) || isHidden(box)) flush();
+        if (box.setup.piece == null && (_isNode(box) || isHidden(box))) {
+          flush();
+        }
+      case AtomBit(slab: RenderStyledBox(setup: BoxSetup(piece: != null))):
+        continue;
       case AtomBit() || SlabBit():
         flush();
       case BreakBit():

@@ -310,4 +310,143 @@ void main() {
     expect(await widthAt(200), 300);
     expect(await widthAt(110), closeTo(140, .5));
   });
+
+  testWidgets('a line grows and shrinks in time', (WidgetTester tester) async {
+    Future<void> at(a.BoxStyle style) => pumpBoxes(tester, <a.Widget>[
+      a.StyledBox(
+        id: 'text',
+        styles: <a.BoxStyle>[
+          const a.BoxStyle(fontSize: a.Length.px(20)),
+          style,
+          a.BoxStyle(
+            transitions: <a.BoxTransition>[
+              _move(of: const <a.BoxChange>[a.BoxChange.all]),
+            ],
+          ),
+        ],
+        children: const <a.Widget>[a.TextRun('Line')],
+      ),
+    ]);
+    double height() => areaOf(tester, 'text').height;
+    await at(const a.BoxStyle(leading: 1));
+    expect(height(), 20);
+    await at(const a.BoxStyle(leading: 2));
+    await tester.pump(_ms(100));
+    expect(height(), closeTo(30, .1));
+    await tester.pump(_ms(100));
+    expect(height(), 40);
+    // A factor and a length have nothing between them.
+    await at(const a.BoxStyle(lineHeight: a.Length.px(60)));
+    expect(height(), 60);
+    await at(const a.BoxStyle(lineHeight: a.Length.em(1)));
+    await tester.pump(_ms(100));
+    expect(height(), closeTo(40, .1));
+    await at(
+      a.BoxStyle(
+        animation: a.BoxAnimation(
+          const <a.BoxFrame>[
+            a.BoxFrame(0, a.BoxStyle(lineHeight: a.Length.px(20))),
+            a.BoxFrame(1, a.BoxStyle(lineHeight: a.Length.px(80))),
+          ],
+          duration: _ms(200),
+          curve: a.BoxCurve.linear,
+        ),
+      ),
+    );
+    await tester.pump(_ms(100));
+    expect(height(), closeTo(50, .1));
+  });
+
+  testWidgets('a place and a clip take their time as well', (
+    WidgetTester tester,
+  ) async {
+    Future<void> at(double left, a.BoxClip clip) =>
+        pumpBoxes(tester, <a.Widget>[
+          a.StyledBox(
+            id: 'box',
+            styles: <a.BoxStyle>[
+              a.BoxStyle(
+                position: a.BoxPosition.absolute,
+                left: a.Length.px(left),
+                top: a.Length.zero,
+                width: const a.Length.px(100),
+                height: const a.Length.px(20),
+                background: _black,
+                clip: clip,
+                transitions: <a.BoxTransition>[
+                  _move(
+                    of: const <a.BoxChange>[a.BoxChange.left, a.BoxChange.clip],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ]);
+
+    /// The first and the last dark pixel of the line [y].
+    Future<(int, int)> inkAt(int y) async {
+      final Pixels pixels = await pixelsOf(tester);
+      final List<int> dark = <int>[
+        for (int x = 0; x < 400; x++)
+          if (pixels.at(x, y).computeLuminance() < .5) x,
+      ];
+      return dark.isEmpty ? (-1, -1) : (dark.first, dark.last);
+    }
+
+    a.BoxClip cut(double right) =>
+        a.BoxClip.inset(a.Insets.only(right: a.Length.percent(right)));
+    await at(0, cut(100));
+    expect(await inkAt(10), (-1, -1));
+    await at(200, cut(0));
+    await tester.pump(_ms(50));
+    expect(areaOf(tester, 'box').left, closeTo(50, .1));
+    expect(await inkAt(10), (50, 74));
+    await tester.pump(_ms(150));
+    expect(await inkAt(10), (200, 299));
+
+    // The corners of a shape go straight to their new places.
+    a.BoxClip shape(double x) => a.BoxClip.polygon(<a.Shift>[
+      const a.Shift(),
+      a.Shift(x: a.Length.px(x)),
+      a.Shift(x: a.Length.px(x), y: a.Length.full),
+      const a.Shift(y: a.Length.full),
+    ]);
+    await at(200, shape(20));
+    expect(await inkAt(10), (200, 219));
+    await at(200, shape(60));
+    await tester.pump(_ms(100));
+    expect(await inkAt(10), (200, 239));
+    await tester.pump(_ms(100));
+    expect(await inkAt(10), (200, 259));
+  });
+
+  testWidgets('a page spares motion for a reader who asks for less', (
+    WidgetTester tester,
+  ) async {
+    Future<void> at(double width) => pumpPage(
+      tester,
+      a.StyledPage(
+        style: plainStyle,
+        sparesMotion: true,
+        child: a.StyledBox(
+          id: 'box',
+          styles: <a.BoxStyle>[
+            _wide(width),
+            a.BoxStyle(transitions: <a.BoxTransition>[_move()]),
+          ],
+        ),
+      ),
+    );
+    await at(100);
+    await at(200);
+    expect(width(tester), 100);
+    await tester.pumpAndSettle();
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pump();
+    await at(100);
+    expect(width(tester), 100);
+    expect(SchedulerBinding.instance.hasScheduledFrame, isFalse);
+  });
 }

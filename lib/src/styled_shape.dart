@@ -122,7 +122,7 @@ void paintShadows(Canvas canvas, Look look, RRect box) {
   // Under a solid color the shadow goes on for a pixel, or the edge of a round
   // corner would let what is behind the box shine through.
   final bool isSolid = (look.style.background?.value ?? 0) >>> 24 == 0xff;
-  final RRect covered = isSolid && isRound(box) ? outsideOf(box, -1) : box;
+  final RRect covered = isSolid ? outsideOf(box, -1) : box;
   for (final a.Shade shade in shades.reversed) {
     if (shade.inset) continue;
     final Color color = inkOf(shade.color, look.text.color);

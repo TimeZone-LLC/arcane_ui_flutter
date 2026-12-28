@@ -1,8 +1,9 @@
 /// Tools for tests that compare a page with another renderer.
 library;
 
+import 'package:arcane_ui_flutter/src/styled_look.dart';
 import 'package:arcane_ui_flutter/src/styled_node.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/widgets.dart' hide Flow;
 
 /// One styled box, field, picture or drawing, or one run of text.
 class PlacedBox {
@@ -62,10 +63,17 @@ List<PlacedBox> styledBoxesIn(Element root) {
       case RenderStyledBox() when node.isPage:
         page = node;
         holdsBody = true;
+      case RenderStyledBox() when node.setup.piece != null:
+        return;
       case RenderStyledBox():
         shown = shown && node.place != null;
         if (!isBody) {
-          add(node, node.setup.name ?? node.tag.name, shown, id: node.setup.id);
+          add(
+            node,
+            node.setup.name ?? node.tag.name,
+            shown && node.look.flow != Flow.contents,
+            id: node.setup.id,
+          );
         }
       case RenderTextRun():
         shown =

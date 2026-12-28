@@ -14,6 +14,7 @@ import 'package:arcane_ui_flutter/src/styled_shape.dart';
 import 'package:arcane_ui_flutter/src/styled_table.dart';
 import 'package:arcane_ui_flutter/src/styled_text.dart';
 import 'package:flutter/rendering.dart' hide paintBorder;
+import 'package:flutter/widgets.dart' show ScrollPosition;
 
 /// The boxes that a stacking box paints apart from its flow, in their order.
 class StackPlan {
@@ -28,7 +29,7 @@ class StackPlan {
     }
     final List<RenderStyledBox> found = <RenderStyledBox>[];
     void collect(RenderStyledBox from) {
-      for (final RenderBox child in from.childBoxes) {
+      for (final RenderBox child in from.flowBoxes) {
         if (child is! RenderStyledBox || child.place == null) continue;
         if (child.setup.floats) continue;
         if (child.isLayered) found.add(child);
@@ -61,10 +62,8 @@ class StackPlan {
   static List<RenderStyledBox> _floatingOver(RenderStyledBox page) =>
       <RenderStyledBox>[
         for (final RenderStyledBox box in RenderStyledBox.floating)
-          if (box.place != null && _rootOf(box) == page) box,
-      ]..sort(
-        (RenderStyledBox a, RenderStyledBox b) => a.order.compareTo(b.order),
-      );
+          if (box != page && box.place != null && _rootOf(box) == page) box,
+      ];
 
   static RenderStyledBox _rootOf(RenderStyledBox box) {
     RenderStyledBox root = box;
@@ -82,6 +81,38 @@ class StackPlan {
 /// The color behind selected text where a page names none.
 const a.Color selectionInk = a.Color(0x663390ff);
 
+BlendMode _modeOf(a.BoxStyle style) => switch (style.blend) {
+  null || a.BoxBlend.normal => BlendMode.srcOver,
+  a.BoxBlend.multiply => BlendMode.multiply,
+  a.BoxBlend.screen => BlendMode.screen,
+  a.BoxBlend.overlay => BlendMode.overlay,
+  a.BoxBlend.darken => BlendMode.darken,
+  a.BoxBlend.lighten => BlendMode.lighten,
+  a.BoxBlend.difference => BlendMode.difference,
+};
+
+/// The mask of a box whose lower end fades. It goes away towards the end of
+/// what the box can scroll to.
+a.BoxFill _fadeOf(RenderStyledBox box) {
+  final a.ScrollFade fade = box.look.style.scrollFade!;
+  final double way = switch (box.scrollY) {
+    final ScrollPosition position
+        when position.hasContentDimensions && position.maxScrollExtent > 0 =>
+      position.pixels / position.maxScrollExtent,
+    _ => 1,
+  };
+  final double shown = way >= 1
+      ? 1
+      : math.max(0, (way - fade.until) / (1 - fade.until));
+  return a.LinearFill(180, <a.ColorStop>[
+    a.ColorStop(
+      const a.Color(0xff000000),
+      a.Length.sum(<a.Length>[a.Length.full, a.Length.px(-fade.length)]),
+    ),
+    a.ColorStop(a.Tint(0, shown)),
+  ]);
+}
+
 /// Whether a box of the flow paints in one go instead of sharing the steps of
 /// the box around it.
 bool isWhole(RenderStyledBox box) =>
@@ -96,8 +127,7 @@ RenderStyledBox? layeredAround(RenderStyledBox? box) {
   RenderStyledBox? node = box;
   while (node != null && node.look.flow == Flow.inline) {
     if (node.isLayered) return node;
-    final RenderObject? around = node.parent;
-    node = around is RenderStyledBox ? around : null;
+    node = node.host;
   }
   return null;
 }
@@ -141,8 +171,8 @@ class StackPainter {
 
   /// Paints [box] with its transform and its effects. Its corner lies at [at].
   void paintStack(RenderStyledBox box, Offset at) {
-    final a.BoxStyle style = box.look.style;
-    if ((style.clipped ?? false) || (style.opacity ?? 1) <= 0) return;
+    if ((box.look.style.opacity ?? 1) <= 0) return;
+    if (clipPathOf(box)?.getBounds().isEmpty ?? false) return;
     if (box.matrix case final Matrix4 matrix) {
       context.pushTransform(
         box.needsCompositing,
@@ -263,19 +293,25 @@ class StackPainter {
   void _paintEffects(RenderStyledBox box, Offset at) {
     final a.BoxStyle style = box.look.style;
     final double opacity = (style.opacity ?? 1).clamp(0, 1).toDouble();
-    final List<a.BoxFill> mask = style.mask ?? const <a.BoxFill>[];
+    final BlendMode mode = _modeOf(style);
+    final List<a.BoxFill> mask = box.look.fades
+        ? <a.BoxFill>[_fadeOf(box)]
+        : box.look.mask;
+    final Path? clip = clipPathOf(box);
     final ui.ImageFilter? filter = box.look.filters
         ? filterOf(style.filter!, backdrop: false)
         : null;
     if (box.needsCompositing) {
-      _paintLayers(box, at, opacity, mask, filter);
+      _paintLayers(box, at, opacity, mode, mask, clip, filter);
       return;
     }
     int layers = 0;
-    if (opacity < 1) {
+    if (opacity < 1 || mode != BlendMode.srcOver || _isolates(box)) {
       _canvas.saveLayer(
         null,
-        Paint()..color = Color.fromRGBO(0, 0, 0, opacity),
+        Paint()
+          ..color = Color.fromRGBO(0, 0, 0, opacity)
+          ..blendMode = mode,
       );
       layers++;
     }
@@ -283,15 +319,15 @@ class StackPainter {
       _canvas.saveLayer(null, Paint());
       layers++;
     }
-    if (filter != null) {
-      _canvas.saveLayer(null, Paint()..imageFilter = filter);
-      layers++;
+    if (clip != null) {
+      _canvas
+        ..save()
+        ..clipPath(clip.shift(at));
     }
+    if (filter != null) _canvas.saveLayer(null, Paint()..imageFilter = filter);
     _paintLayer(box, at);
-    if (filter != null) {
-      _canvas.restore();
-      layers--;
-    }
+    if (filter != null) _canvas.restore();
+    if (clip != null) _canvas.restore();
     if (mask.isNotEmpty) {
       final FillPainter fills = _maskPainter(box, at);
       for (final a.BoxFill fill in mask) {
@@ -301,6 +337,16 @@ class StackPainter {
     for (; layers > 0; layers--) {
       _canvas.restore();
     }
+  }
+
+  /// Whether something in [box] mixes with what lies behind it, which ends at
+  /// the box that stacks it.
+  static bool _isolates(RenderStyledBox box) {
+    if (box.isRoot) return false;
+    final StackPlan plan = StackPlan.of(box);
+    return plan.below
+        .followedBy(plan.above)
+        .any((RenderStyledBox child) => child.look.blends);
   }
 
   FillPainter _maskPainter(RenderStyledBox box, Offset at) {
@@ -318,7 +364,9 @@ class StackPainter {
     RenderStyledBox box,
     Offset at,
     double opacity,
+    BlendMode mode,
     List<a.BoxFill> mask,
+    Path? clip,
     ui.ImageFilter? filter,
   ) {
     PaintingContextCallback paint = (PaintingContext context, Offset moved) =>
@@ -329,6 +377,11 @@ class StackPainter {
           context.pushLayer(ImageFilterLayer(imageFilter: filter), inner, at);
     }
     final Size size = box.place!.size;
+    if (clip != null) {
+      final PaintingContextCallback inner = paint;
+      paint = (PaintingContext context, Offset at) =>
+          context.pushClipPath(true, at, clip.getBounds(), clip, inner);
+    }
     if (mask.isNotEmpty && !size.isEmpty) {
       final double ratio = box.look.around.pixelRatio;
       for (final a.BoxFill fill in mask) {
@@ -363,11 +416,27 @@ class StackPainter {
       }
     }
     if (opacity < 1) {
-      context.pushOpacity(at, (opacity * 255).round(), paint);
+      final PaintingContextCallback inner = paint;
+      paint = (PaintingContext context, Offset at) =>
+          context.pushOpacity(at, (opacity * 255).round(), inner);
+    }
+    if (mode != BlendMode.srcOver || _isolates(box)) {
+      // The layers of Flutter mix only what a backdrop filter starts from,
+      // which is nothing here.
+      context.pushLayer(
+        BackdropFilterLayer(filter: _nothing, blendMode: mode),
+        paint,
+        at,
+      );
     } else {
       paint(context, at);
     }
   }
+
+  static const ui.ColorFilter _nothing = ui.ColorFilter.mode(
+    Color(0x00000000),
+    BlendMode.src,
+  );
 
   void _paintLayer(RenderStyledBox box, Offset at) {
     final StackPlan plan = StackPlan.of(box);
@@ -506,14 +575,15 @@ class StackPainter {
         fragment.height - fragment.captionHeight,
       ),
     );
-    _paintBox(box, rect, fragment.border);
+    _paintBox(box, rect, fragment.border, fragment.padding);
   }
 
   /// The color, the lines and the shadows of a box.
   void _paintBox(
     RenderStyledBox box,
     Rect rect,
-    Sides border, {
+    Sides border,
+    Sides padding, {
     bool isFirst = true,
     bool isLast = true,
   }) {
@@ -539,7 +609,11 @@ class StackPainter {
       if (hasFill) {
         FillPainter(
           look: look,
-          box: frame,
+          box: switch (style.groundReach) {
+            null || a.BoxReach.border => frame,
+            a.BoxReach.padding => inner,
+            a.BoxReach.content => insideOf(frame, border + padding),
+          },
           area: inner.outerRect,
           window: _windowFor(box, rect.topLeft),
           onPicture: box.markNeedsPaint,
@@ -696,22 +770,23 @@ class StackPainter {
       if (layeredAround(piece.box) != layer || !piece.box.look.text.visible) {
         continue;
       }
-      final Sides border = piece.box.look.border;
-      final Sides shown = Sides(
-        border.top,
-        piece.isLast ? border.right : 0,
-        border.bottom,
-        piece.isFirst ? border.left : 0,
+      final Look own = piece.box.look;
+      Sides shown(Sides sides) => Sides(
+        sides.top,
+        piece.isLast ? sides.right : 0,
+        sides.bottom,
+        piece.isFirst ? sides.left : 0,
       );
       final Rect rect = _snapped(piece.box, piece.rect.shift(at));
       _paintBox(
         piece.box,
         rect,
-        shown,
+        shown(own.border),
+        shown(own.padding(piece.box.place?.holder?.fragment?.innerWidth ?? 0)),
         isFirst: piece.isFirst,
         isLast: piece.isLast,
       );
-      paintOutline(_canvas, piece.box.look, cornersOf(piece.box.look, rect));
+      paintOutline(_canvas, own, cornersOf(own, rect));
     }
     for (int i = 0; i < lines.boxes.length; i++) {
       if (lines.unseen.contains(i) || layeredAround(lines.owners[i]) != layer) {

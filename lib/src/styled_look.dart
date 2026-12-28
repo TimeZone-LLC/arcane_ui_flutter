@@ -22,6 +22,7 @@ class Surroundings {
     this.textScale = 1,
     this.pixelRatio = 1,
     this.reducedMotion = false,
+    this.sparesMotion = false,
     this.coarsePointer = false,
     this.forcedColors = false,
     this.dark = false,
@@ -30,6 +31,10 @@ class Surroundings {
   final ui.Size window;
   final double textScale, pixelRatio;
   final bool reducedMotion, coarsePointer, forcedColors, dark;
+
+  /// Whether the page leaves out transitions for less motion.
+  final bool sparesMotion;
+  bool get changesAtOnce => sparesMotion && reducedMotion;
 
   double get rem => 16 * textScale;
 
@@ -50,6 +55,7 @@ class Surroundings {
       textScale == other.textScale &&
       pixelRatio == other.pixelRatio &&
       reducedMotion == other.reducedMotion &&
+      sparesMotion == other.sparesMotion &&
       coarsePointer == other.coarsePointer &&
       forcedColors == other.forcedColors &&
       dark == other.dark;
@@ -59,10 +65,17 @@ class Surroundings {
     textScale,
     pixelRatio,
     reducedMotion,
+    sparesMotion,
     coarsePointer,
     forcedColors,
     dark,
   );
+}
+
+/// Knows the size inside the nearest containers, for the lengths that ask.
+abstract interface class ContainerSizes {
+  double? get containerWidth;
+  double? get containerHeight;
 }
 
 /// The exact color that a style names.
@@ -311,6 +324,7 @@ class TextLook {
     this.face = const TypeFace(),
     this.shades = const <a.Shade>[],
     this.leading,
+    this.line,
     this.align = a.TextAlign.start,
     this.transform = a.TextTransform.none,
     this.whiteSpace = a.WhiteSpace.normal,
@@ -331,8 +345,9 @@ class TextLook {
   /// Behind the letters, the first one on top.
   final List<a.Shade> shades;
 
-  /// Null takes the height that the font asks for.
-  final double? leading;
+  /// The height of a line in pixels, or as a share of the letters. Without
+  /// both it is what the font asks for.
+  final double? line, leading;
   final a.TextAlign align;
   final a.TextTransform transform;
   final a.WhiteSpace whiteSpace;
@@ -359,9 +374,10 @@ class TextLook {
             ),
         ];
 
-  double get lineHeight => switch (leading) {
-    final double leading => snap(snap(face.size) * leading),
-    null => face.measures.height + face.measures.gap,
+  double get lineHeight => switch ((line, leading)) {
+    (final double line, _) => line,
+    (_, final double leading) => snap(snap(face.size) * leading),
+    _ => face.measures.height + face.measures.gap,
   };
 
   bool get wraps =>
@@ -374,8 +390,19 @@ class TextLook {
 
   /// This look with the text fields of [style] over it. A box that starts a
   /// line of its own [resets] the lines that run along the text around it.
-  TextLook under(a.BoxStyle style, Surroundings around, {bool resets = false}) {
-    final TypeFace face = _face(style, around);
+  TextLook under(
+    a.BoxStyle style,
+    Surroundings around, {
+    ContainerSizes? sizes,
+    bool resets = false,
+  }) {
+    final TypeFace face = _face(style, around, sizes);
+    late final LookScale scale = LookScale(
+      face: face,
+      around: around,
+      sizes: sizes,
+      whole: face.size,
+    );
     final ui.Color color = switch (style.color) {
       null || a.TextInk() => this.color,
       final a.Color own => inkOf(own, this.color),
@@ -391,18 +418,22 @@ class TextLook {
             null => color,
             final a.Color own => inkOf(own, color),
           },
-          gap: style.decorationGap?.resolve(
-            LookScale(face: face, around: around).of(face.size),
-          ),
+          gap: style.decorationGap?.resolve(scale),
           width: style.decorationWidth,
         ),
       ];
     }
+    final double? line = style.lineHeight?.resolve(scale);
     final TextLook next = TextLook(
       color: color,
       face: face,
       shades: style.textShadows ?? shades,
-      leading: style.leading ?? leading,
+      line: line != null
+          ? math.max(0, snap(line))
+          : style.leading == null
+          ? this.line
+          : null,
+      leading: line != null ? null : style.leading ?? leading,
       align: style.textAlign ?? align,
       transform: style.textTransform ?? transform,
       whiteSpace:
@@ -421,7 +452,7 @@ class TextLook {
     return next == this ? this : next;
   }
 
-  TypeFace _face(a.BoxStyle style, Surroundings around) {
+  TypeFace _face(a.BoxStyle style, Surroundings around, ContainerSizes? sizes) {
     if (style.fonts == null &&
         style.fontSize == null &&
         style.weight == null &&
@@ -430,7 +461,8 @@ class TextLook {
         style.tabularFigures == null) {
       return face;
     }
-    LookScale scale(TypeFace face) => LookScale(face: face, around: around);
+    LookScale scale(TypeFace face) =>
+        LookScale(face: face, around: around, sizes: sizes);
     final double size = switch (style.fontSize) {
       null => face.size,
       final a.Length size =>
@@ -464,6 +496,7 @@ class TextLook {
           color == other.color &&
           face == other.face &&
           listEquals(shades, other.shades) &&
+          line == other.line &&
           leading == other.leading &&
           align == other.align &&
           transform == other.transform &&
@@ -481,6 +514,7 @@ class TextLook {
   /// Whether text in both looks takes the same room.
   bool measuresLike(TextLook other) =>
       face == other.face &&
+      line == other.line &&
       leading == other.leading &&
       align == other.align &&
       transform == other.transform &&
@@ -493,6 +527,7 @@ class TextLook {
   int get hashCode => Object.hash(
     color,
     face,
+    line,
     leading,
     align,
     transform,
@@ -510,9 +545,10 @@ class TextLook {
 
 /// Measures the zero of the font only for the styles that ask for it.
 class LookScale implements a.LengthScale {
-  LookScale({required this.face, required this.around, this.whole});
+  LookScale({required this.face, required this.around, this.sizes, this.whole});
   final TypeFace face;
   final Surroundings around;
+  final ContainerSizes? sizes;
 
   @override
   final double? whole;
@@ -520,6 +556,10 @@ class LookScale implements a.LengthScale {
   double get viewportWidth => around.window.width;
   @override
   double get viewportHeight => around.window.height;
+  @override
+  double? get containerWidth => sizes?.containerWidth;
+  @override
+  double? get containerHeight => sizes?.containerHeight;
   @override
   double get rem => around.rem;
   @override
@@ -529,7 +569,7 @@ class LookScale implements a.LengthScale {
 
   @override
   LookScale of(double? whole) =>
-      LookScale(face: face, around: around, whole: whole);
+      LookScale(face: face, around: around, sizes: sizes, whole: whole);
 }
 
 /// A way to fill lines asks for lines, so it takes back what kept the text in
@@ -553,6 +593,9 @@ enum Flow {
   tableRows,
   tableRow,
   tableCell,
+
+  /// Only what is in the box takes part, in the box around it.
+  contents,
   none;
 
   bool get sitsInLine =>
@@ -578,10 +621,11 @@ class Sides {
 /// All values of a box once conditions, motion and inheritance are applied.
 @immutable
 class Look {
-  const Look(this.style, this.text, this.around, this.flow);
+  const Look(this.style, this.text, this.around, this.flow, {this.sizes});
   final a.BoxStyle style;
   final TextLook text;
   final Surroundings around;
+  final ContainerSizes? sizes;
 
   /// Follows the tag until a style sets a display.
   final Flow flow;
@@ -589,7 +633,12 @@ class Look {
   double? length(a.Length? value, double? whole) => value == null
       ? null
       : switch (value.resolve(
-          LookScale(face: text.face, around: around, whole: whole),
+          LookScale(
+            face: text.face,
+            around: around,
+            sizes: sizes,
+            whole: whole,
+          ),
         )) {
           final double pixels => snap(pixels),
           null => null,
@@ -662,6 +711,33 @@ class Look {
   bool get blursBackdrop =>
       (style.backdrop ?? a.BoxFilter.none) != a.BoxFilter.none;
 
+  bool get blends => (style.blend ?? a.BoxBlend.normal) != a.BoxBlend.normal;
+
+  /// The shape that the box shows in, or null for all of it.
+  a.BoxClip? get clip => switch (style.clip) {
+    null => style.clipped ?? false ? shut : null,
+    a.NoClip() => null,
+    final a.BoxClip clip => clip,
+  };
+
+  /// Leaves nothing of a box.
+  static const a.BoxClip shut = a.BoxClip.inset(
+    a.Insets.all(a.Length.percent(50)),
+  );
+
+  /// Whether the lower end of the box fades while more lies below it.
+  bool get fades => (style.scrollFade?.length ?? 0) > 0;
+
+  /// The pictures that say how much of the box shows.
+  List<a.BoxFill> get mask => style.scrollFade == null
+      ? style.mask ?? const <a.BoxFill>[]
+      : const <a.BoxFill>[];
+
+  /// Whether the boxes inside can ask how large this one is.
+  bool get isContainer =>
+      style.container != null || style.containsHeight != null;
+  bool get containsHeight => style.containsHeight ?? false;
+
   /// Whether absolute boxes inside are placed against this one.
   bool get holdsAbsolute =>
       position != a.BoxPosition.flow || transforms || filters || blursBackdrop;
@@ -670,11 +746,13 @@ class Look {
   /// Whether the box and its content paint as one layer.
   bool get stacks =>
       (style.opacity ?? 1) < 1 ||
-      (style.clipped ?? false) ||
+      clip != null ||
+      blends ||
+      fades ||
       transforms ||
       filters ||
       blursBackdrop ||
-      (style.mask?.isNotEmpty ?? false) ||
+      mask.isNotEmpty ||
       position == a.BoxPosition.fixed ||
       position == a.BoxPosition.sticky ||
       (position != a.BoxPosition.flow && style.layer != null);
@@ -695,7 +773,10 @@ class Look {
         blursBackdrop == other.blursBackdrop;
   }
 
-  static const a.BoxStyle _paintOnly = a.BoxStyle(
+  static final a.BoxStyle _paintOnly = _painted.under(
+    const a.BoxStyle(before: a.BoxPiece(_painted), after: a.BoxPiece(_painted)),
+  );
+  static const a.BoxStyle _painted = a.BoxStyle(
     layer: 0,
     background: a.Color(0),
     fills: <a.BoxFill>[],
@@ -713,6 +794,10 @@ class Look {
     shift: a.Shift(),
     pivot: a.Alignment.center,
     clipped: false,
+    clip: a.BoxClip.none,
+    blend: a.BoxBlend.normal,
+    groundReach: a.BoxReach.border,
+    scrollFade: a.ScrollFade.none,
     fit: a.BoxFit.fill,
     fitPoint: a.Shift(),
     color: a.Color(0),

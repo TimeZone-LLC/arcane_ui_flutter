@@ -64,9 +64,10 @@ class BoxFocusNode extends FocusNode {
   }
 }
 
-/// Whether a box takes part in the page: laid out, in sight and not inert.
+/// Whether a box takes part in the page: laid out, in sight and not inert or
+/// under a dialog.
 bool isReachable(RenderStyledBox box) {
-  if (!box.attached || !box.look.text.visible) return false;
+  if (!box.attached || !box.look.text.visible || box.isBlocked) return false;
   RenderObject? node = box;
   while (node != null) {
     if (node is RenderStyledBox && (node.place == null || node.setup.inert)) {

@@ -26,11 +26,15 @@ class Surroundings {
     this.coarsePointer = false,
     this.forcedColors = false,
     this.dark = false,
+    this.night = false,
   });
 
   final ui.Size window;
   final double textScale, pixelRatio;
   final bool reducedMotion, coarsePointer, forcedColors, dark;
+
+  /// Whether the page is a dark one, whatever the device prefers.
+  final bool night;
 
   /// Whether the page leaves out transitions for less motion.
   final bool sparesMotion;
@@ -58,7 +62,8 @@ class Surroundings {
       sparesMotion == other.sparesMotion &&
       coarsePointer == other.coarsePointer &&
       forcedColors == other.forcedColors &&
-      dark == other.dark;
+      dark == other.dark &&
+      night == other.night;
   @override
   int get hashCode => Object.hash(
     window,
@@ -69,6 +74,7 @@ class Surroundings {
     coarsePointer,
     forcedColors,
     dark,
+    night,
   );
 }
 

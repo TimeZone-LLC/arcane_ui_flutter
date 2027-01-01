@@ -696,7 +696,8 @@ class RenderStyledBox extends RenderBox
       if (layer.when == null || _holds(layer.when!, around)) {
         final a.WhiteSpace? before = result?.whiteSpace;
         // Boxes run from left to right here on every page.
-        final a.BoxStyle style = layer.style.facing(rightToLeft: false);
+        a.BoxStyle style = layer.style.facing(rightToLeft: false);
+        if (around.night) style = style.lit(dark: true);
         result = result == null ? style : result.under(style);
         if (before != null &&
             style.whiteSpace == null &&

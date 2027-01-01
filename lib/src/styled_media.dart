@@ -301,7 +301,10 @@ class _Drawing implements Replaced {
       corners: drawing.corners,
       fill: switch (drawing.fill) {
         null => null,
-        final a.Color fill => inkOf(fill, box.look.text.color),
+        final a.Color fill => inkOf(
+          fill.lit(dark: box.look.around.night),
+          box.look.text.color,
+        ),
       },
     );
     context.canvas.restore();

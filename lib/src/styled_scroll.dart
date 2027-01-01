@@ -420,11 +420,13 @@ void paintBars(RenderStyledBox box, Canvas canvas, Offset at) {
     final Rect thumb = isAcross
         ? Rect.fromLTWH(track.left + start, track.top, length, wide)
         : Rect.fromLTWH(track.left, track.top + start, wide, length);
-    final Color behind = inkOf(bars.track, box.look.text.color);
+    Color ink(a.Color color) =>
+        inkOf(color.lit(dark: box.look.around.night), box.look.text.color);
+    final Color behind = ink(bars.track);
     if (behind.a > 0) canvas.drawRect(track, Paint()..color = behind);
     canvas.drawRRect(
       RRect.fromRectAndRadius(thumb.deflate(2), const Radius.circular(4)),
-      Paint()..color = inkOf(bars.thumb, box.look.text.color),
+      Paint()..color = ink(bars.thumb),
     );
   }
 

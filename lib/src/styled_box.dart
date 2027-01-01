@@ -17,12 +17,14 @@ import 'package:flutter/widgets.dart';
 Surroundings surroundingsOf(
   BuildContext context, {
   bool sparesMotion = false,
+  bool night = false,
 }) => Surroundings(
   window: MediaQuery.sizeOf(context),
   textScale: MediaQuery.textScalerOf(context).scale(16) / 16,
   pixelRatio: MediaQuery.devicePixelRatioOf(context),
   reducedMotion: MediaQuery.disableAnimationsOf(context),
   sparesMotion: sparesMotion,
+  night: night,
   coarsePointer: coarsePointer(context),
   forcedColors: MediaQuery.highContrastOf(context),
   dark: MediaQuery.platformBrightnessOf(context) == Brightness.dark,

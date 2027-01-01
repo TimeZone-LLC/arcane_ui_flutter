@@ -166,13 +166,12 @@ class CaretNumbers extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    Color ink(a.Color color) =>
+        inkOf(color.lit(dark: text.isNight), look.color);
     canvas
       ..save()
       ..clipRect(Offset.zero & size)
-      ..drawRect(
-        Offset.zero & size,
-        Paint()..color = inkOf(gutter.ground, look.color),
-      );
+      ..drawRect(Offset.zero & size, Paint()..color = ink(gutter.ground));
     final TextPainter number = TextPainter(textDirection: TextDirection.ltr);
     final double pitch = caretLine(look);
     final double from = scroll.hasClients ? scroll.offset : 0;
@@ -185,10 +184,7 @@ class CaretNumbers extends CustomPainter {
       number
         ..text = TextSpan(
           text: '${line + 1}',
-          style: _style(
-            look,
-            inkOf(line == active ? gutter.active : gutter.ink, look.color),
-          ),
+          style: _style(look, ink(line == active ? gutter.active : gutter.ink)),
         )
         ..layout()
         ..paint(canvas, Offset(size.width - _after - number.width, top));
@@ -196,7 +192,7 @@ class CaretNumbers extends CustomPainter {
         canvas.drawCircle(
           Offset(6 + _dot, top + pitch / 2),
           _dot,
-          Paint()..color = inkOf(flag, look.color),
+          Paint()..color = ink(flag),
         );
       }
     }

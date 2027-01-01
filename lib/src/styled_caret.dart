@@ -83,6 +83,7 @@ class _CaretFieldHostState extends State<CaretFieldHost>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _page = PageScope.of(context);
+    _text.isNight = _page?.isDark ?? false;
   }
 
   @override

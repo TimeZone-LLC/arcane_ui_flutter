@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:arcane_ui/arcane_ui.dart' as a;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -74,4 +75,36 @@ void main() {
       );
     });
   }
+
+  testWidgets('a color with two values follows the page', (
+    WidgetTester tester,
+  ) async {
+    const a.DuoColor ground = a.DuoColor(0xfff0f0f0, 0xff101010);
+    a.StyledPage page({required bool dark}) => a.StyledPage(
+      style: plainStyle.under(const a.BoxStyle(background: ground)),
+      dark: dark,
+      child: const a.StyledBox(
+        styles: <a.BoxStyle>[
+          a.BoxStyle(
+            width: a.Length.px(40),
+            height: a.Length.px(40),
+            fills: <a.BoxFill>[
+              a.LinearFill(90, <a.ColorStop>[
+                a.ColorStop(a.DuoColor(0xff336699, 0xff99ccff)),
+                a.ColorStop(a.DuoColor(0xff336699, 0xff99ccff)),
+              ]),
+            ],
+          ),
+        ],
+      ),
+    );
+    await pumpPage(tester, page(dark: false));
+    Pixels seen = await pixelsOf(tester);
+    expect(seen.at(20, 20), const Color(0xff336699));
+    expect(seen.at(200, 200), const Color(0xfff0f0f0));
+    await pumpPage(tester, page(dark: true));
+    seen = await pixelsOf(tester);
+    expect(seen.at(20, 20), const Color(0xff99ccff));
+    expect(seen.at(200, 200), const Color(0xff101010));
+  });
 }

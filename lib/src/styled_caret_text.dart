@@ -58,6 +58,9 @@ class CaretEditing extends TextEditingController {
   final _Drawing _drawing = _Drawing();
 
   TextLook _look = const TextLook();
+
+  /// Whether the page is a dark one.
+  bool isNight = false;
   set look(TextLook value) {
     if (_look == value) return;
     _look = value;
@@ -265,13 +268,14 @@ class CaretEditing extends TextEditingController {
   TextStyle? _styleOf(a.CaretInk? ink) {
     if (ink == null) return null;
     final Color letters = switch (ink.color) {
-      final a.Color own => inkOf(own, _look.color),
+      final a.Color own => inkOf(own.lit(dark: isNight), _look.color),
       null => _look.color,
     };
     return TextStyle(
       color: ink.color == null ? null : letters,
       background: switch (ink.ground) {
-        final a.Color ground => Paint()..color = inkOf(ground, letters),
+        final a.Color ground =>
+          Paint()..color = inkOf(ground.lit(dark: isNight), letters),
         null => null,
       },
       // A second drawing of the letter makes it thicker but not wider.
@@ -282,7 +286,7 @@ class CaretEditing extends TextEditingController {
           : null,
       decoration: ink.underline == null ? null : TextDecoration.underline,
       decorationColor: switch (ink.underline) {
-        final a.Color line => inkOf(line, letters),
+        final a.Color line => inkOf(line.lit(dark: isNight), letters),
         null => null,
       },
       decorationStyle: ink.wavy ? TextDecorationStyle.wavy : null,

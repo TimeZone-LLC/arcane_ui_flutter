@@ -499,6 +499,7 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
     final Surroundings around = surroundingsOf(
       context,
       sparesMotion: page.sparesMotion,
+      night: page.dark,
     );
     if (_window != null && _window != around.window) {
       _page.afterBuild(_page.tellSize);
@@ -506,6 +507,7 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
     _window = around.window;
     _readStyles(page);
     final a.PageScrollbar? bars = page.scrollbar;
+    final a.BoxStyle? selection = page.selection?.lit(dark: page.dark);
     final bool isCoarse = coarsePointer(context);
     final ScrollBehavior behavior = ScrollConfiguration.of(context);
     final ScrollPhysics physics = behavior.getScrollPhysics(context);
@@ -526,7 +528,7 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
                 surroundings: around,
                 isPage: true,
                 bars: bars,
-                selection: page.selection,
+                selection: selection,
               ),
               wire: (RenderStyledBox render) {
                 _wire(render);
@@ -549,7 +551,7 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
     return PageScope(
       page: _page,
       focusLook: page.focus,
-      selection: page.selection,
+      selection: selection,
       isDark: page.dark,
       child: InsideStyled(
         child: FocusTraversalGroup(
@@ -569,12 +571,16 @@ class _PageHostState extends State<PageHost> with TickerProviderStateMixin {
                         thickness: bars?.thin ?? false ? 6 : 8,
                         radius: const Radius.circular(6),
                         thumbColor: inkOf(
-                          bars?.thumb ?? const a.Color(0x80808080),
+                          (bars?.thumb ?? const a.Color(0x80808080)).lit(
+                            dark: page.dark,
+                          ),
                           const Color(0xff000000),
                         ),
                         trackVisibility: (bars?.track.value ?? 0) >>> 24 > 0,
                         trackColor: inkOf(
-                          bars?.track ?? const a.Color(0x00000000),
+                          (bars?.track ?? const a.Color(0x00000000)).lit(
+                            dark: page.dark,
+                          ),
                           const Color(0xff000000),
                         ),
                         child: view,
